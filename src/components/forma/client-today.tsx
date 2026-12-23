@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -48,6 +48,7 @@ type ClientTodayProps = {
   streak: number;
   weeklyCompleted: number;
   weeklyAssigned: number;
+  activityDates: string[];
   readOnly: boolean;
   saving: boolean;
   onLogSet: (exerciseId: string, setNumber: number, reps: number, weight: number) => Promise<void>;
@@ -72,6 +73,7 @@ export function ClientToday({
   streak,
   weeklyCompleted,
   weeklyAssigned,
+  activityDates,
   readOnly,
   saving,
   onLogSet,
@@ -85,10 +87,7 @@ export function ClientToday({
   const [workoutActive, setWorkoutActive] = useState(false);
   const [paused, setPaused] = useState(false);
   const [elapsed, setElapsed] = useState(0);
-  const visibleExercises = useMemo(
-    () => exercises.slice(0, duration === 15 ? 2 : duration === 30 ? 3 : 4),
-    [duration, exercises],
-  );
+  const visibleExercises = exercises;
   const totalSets = visibleExercises.reduce((total, exercise) => total + exercise.sets, 0);
   const completedVisible = visibleExercises.reduce(
     (total, exercise) => total + (completedSets[exercise.id] ?? []).length,
@@ -419,16 +418,17 @@ export function ClientToday({
               </span>
             </div>
             <div className="mt-6 flex h-20 items-end justify-between gap-2">
-              {[72, 48, 86, 62, 94, 18, 12].map((height, index) => (
+              {Array.from({ length: 7 }, (_, index) => {
+                const date = new Date();
+                date.setDate(date.getDate() - ((date.getDay() + 6) % 7) + index);
+                const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+                return activityDates.includes(key) ? 80 : 10;
+              }).map((height, index) => (
                 <div key={index} className="flex h-full flex-1 flex-col justify-end gap-2">
                   <div
                     className={cn(
                       "w-full rounded-full",
-                      index === 4
-                        ? "bg-primary"
-                        : index < 5
-                          ? "bg-muted-foreground/35"
-                          : "bg-secondary",
+                      height > 10 ? "bg-primary" : "bg-secondary",
                     )}
                     style={{ height: `${height}%` }}
                   />

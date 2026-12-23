@@ -15,6 +15,13 @@
       "when": 1798047612854,
       "tag": "0001_protect_completion_links_and_adaptations",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798048325232,
+      "tag": "0002_tighten_client_log_integrity",
+      "breakpoints": true
     }
   ]
 }

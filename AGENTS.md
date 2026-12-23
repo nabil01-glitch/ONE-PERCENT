@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -27,4 +28,12 @@ use the editor.
   `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
+
 <!-- LOVABLE:END -->
+
+## Coaching workspace
+
+- Use Lovable Cloud Auth for accounts and protected `user_roles` for one-time Coach/Client roles; editable profiles never grant access.
+- Keep signed-in screens under `_authenticated/dashboard` and validate every private server function with `requireSupabaseAuth`; client preview never writes client logs.
+- Keep coaching data in Cloud tables with ownership and client-link RLS; use expiring invite acceptance to create coach/client links.
+- Exclude platform-generated integration and migration files from lint because the platform owns their formatting.

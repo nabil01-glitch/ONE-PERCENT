@@ -161,7 +161,9 @@ export function CoachDashboard({ data, userId, name, clientIds, onPreview }: Pro
               const a = data.assignments.find((a) => a.client_id === client.id);
               const logs = entries.filter((e) => e.clientId === client.id);
               const streak = calculateStreak(
-                logs.map((l) => l.date.slice(0, 10)),
+                data.activityDays
+                  .filter((d) => d.client_id === client.id)
+                  .map((d) => d.activity_date ?? ""),
                 localDate(),
               );
               return (

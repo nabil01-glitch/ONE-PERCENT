@@ -42,7 +42,7 @@ export const setupAccount = createServerFn({ method: "POST" })
   });
 export const getCoachingData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ clientId: z.string().uuid().optional() }))
+  .inputValidator(z.object({ clientId: z.string().guid().optional() }))
   .handler(async ({ data, context }) => {
     const db = context.supabase;
     const role = await db.from("user_roles").select("role").eq("user_id", context.userId).single();
@@ -60,11 +60,16 @@ export const getCoachingData = createServerFn({ method: "GET" })
     }
     const filter = <T extends { eq: (column: string, value: string) => T }>(q: T): T =>
       clientId ? q.eq("client_id", clientId) : q;
-    const results = await Promise.all([
-      db.from("profiles").select("*").order("full_name").limit(500),
-      db.from("exercises").select("*").order("name").limit(500),
-      db.from("workouts").select("*").order("created_at", { ascending: false }).limit(250),
-      db.from("workout_exercises").select("*").order("position").limit(1000),
+    const first = await Promise.all([
+      db.from("profiles").select("*").order("full_name").order("id").limit(500),
+      db.from("exercises").select("*").order("name").order("id").limit(500),
+      db
+        .from("workouts")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .limit(250),
+      db.from("workout_exercises").select("*").order("position").order("id").limit(1000),
       filter(
         db
           .from("workout_assignments")
@@ -72,18 +77,46 @@ export const getCoachingData = createServerFn({ method: "GET" })
           .order("assigned_date", { ascending: false })
           .limit(500),
       ),
-      filter(
-        db.from("set_logs").select("*").order("completed_at", { ascending: false }).limit(1000),
-      ),
-      filter(
-        db.from("workout_logs").select("*").order("completed_at", { ascending: false }).limit(250),
-      ),
-      filter(
-        db.from("recovery_logs").select("*").order("completed_at", { ascending: false }).limit(250),
-      ),
-      db.from("client_invites").select("*").order("created_at", { ascending: false }).limit(100),
-      db.from("coach_client_stats").select("*"),
     ]);
+    const second = await Promise.all([
+      filter(
+        db
+          .from("set_logs")
+          .select("*")
+          .order("completed_at", { ascending: false })
+          .order("id")
+          .limit(1000),
+      ),
+      filter(
+        db
+          .from("workout_logs")
+          .select("*")
+          .order("completed_at", { ascending: false })
+          .order("id")
+          .limit(250),
+      ),
+      filter(
+        db
+          .from("recovery_logs")
+          .select("*")
+          .order("completed_at", { ascending: false })
+          .order("id")
+          .limit(250),
+      ),
+      db
+        .from("client_invites")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .limit(100),
+      db.from("coach_client_stats").select("*"),
+      db
+        .from("client_activity_days")
+        .select("*")
+        .order("activity_date", { ascending: false })
+        .limit(1000),
+    ]);
+    const results = [...first, ...second] as const;
     for (const result of results) if (result.error) throw new Error(result.error.message);
     return {
       profiles: results[0].data ?? [],
@@ -96,6 +129,7 @@ export const getCoachingData = createServerFn({ method: "GET" })
       recoveryLogs: results[7].data ?? [],
       invites: results[8].data ?? [],
       stats: results[9].data ?? [],
+      activityDays: results[10].data ?? [],
     };
   });
 export const saveExercise = createServerFn({ method: "POST" })
@@ -138,8 +172,8 @@ export const assignWorkout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
-      workoutId: z.string().uuid(),
-      clientId: z.string().uuid(),
+      workoutId: z.string().guid(),
+      clientId: z.string().guid(),
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     }),
   )
@@ -223,7 +257,7 @@ export const completeWorkout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(
     z.object({
-      assignmentId: z.string().uuid(),
+      assignmentId: z.string().guid(),
       durationSeconds: z.number().int().min(0).max(86400),
       notes: z.string().max(1000).optional(),
     }),
@@ -285,7 +319,7 @@ export const completeRecovery = createServerFn({ method: "POST" })
   });
 export const saveAdaptation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ assignmentId: z.string().uuid(), notes: z.string().max(1000) }))
+  .inputValidator(z.object({ assignmentId: z.string().guid(), notes: z.string().max(1000) }))
   .handler(async ({ data, context }) => {
     const result = await context.supabase.rpc("save_client_adaptation", {
       p_assignment_id: data.assignmentId,

@@ -1,8 +1,5 @@
 # Current tasks
 
-- [x] Enable Lovable Cloud, sign-in providers, profiles, and private coaching tables.
-- [ ] Connect sign-in, one-time role setup, client invitation links, and sign-out.
-- [ ] Connect exercise library editing, workout building, dated assignments, and client preview.
-- [ ] Persist set reps/weight, workout completions, recovery history, and adaptation notes.
-- [ ] Show live completion logs and real consistency metrics.
-- [ ] Verify access rules, account flows, mobile layouts, and tests.
+No open implementation tasks. Lovable Cloud accounts, one-time roles, private client invitations, exercise editing, dated workout assignments, read-only client preview, persistent training and recovery logs, and live consistency metrics are connected and checked with temporary Coach and Client accounts.
+
+Email confirmation delivery, password-reset email delivery, and Google/Lovable provider sign-in have not been exercised end to end; the methods are enabled and the account screens are connected.

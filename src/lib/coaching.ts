@@ -35,7 +35,7 @@ export const youtubeId = (value: string): string | null => {
   }
 };
 export const exerciseSchema = z.object({
-  id: z.string().uuid().optional(),
+  id: z.string().guid().optional(),
   name: z.string().trim().min(1).max(160),
   movement_pattern: z.enum(movementPatterns),
   muscle_group: z.string().trim().min(1).max(160),
@@ -51,12 +51,12 @@ export const planSchema = z.object({
   name: z.string().trim().min(1).max(160),
   description: z.string().max(1000),
   estimated_minutes: z.number().int().min(5).max(240),
-  client_id: z.string().uuid(),
+  client_id: z.string().guid(),
   assigned_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   items: z
     .array(
       z.object({
-        exercise_id: z.string().uuid(),
+        exercise_id: z.string().guid(),
         sets: z.number().int().min(1).max(12),
         reps: z.string().min(1).max(100),
         rest_seconds: z.number().int().min(0).max(900),
@@ -67,8 +67,8 @@ export const planSchema = z.object({
     .max(40),
 });
 export const setLogSchema = z.object({
-  assignment_id: z.string().uuid(),
-  workout_exercise_id: z.string().uuid(),
+  assignment_id: z.string().guid(),
+  workout_exercise_id: z.string().guid(),
   set_number: z.number().int().min(1).max(12),
   reps: z.number().int().min(0).max(1000),
   weight: z.number().min(0).max(999999),

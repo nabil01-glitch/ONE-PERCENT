@@ -70,7 +70,9 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   errorComponent: ({ error, reset }) => (
     <div className="mx-auto max-w-md p-8">
       <h1 className="text-xl font-semibold">Your workspace could not load.</h1>
-      <p className="mt-4 text-sm text-muted-foreground">{error.message}</p>
+      <p className="mt-4 text-sm text-muted-foreground">
+        {error instanceof Error ? error.message : "Please try again."}
+      </p>
       <Button
         className="mt-5"
         onClick={() => {
@@ -268,10 +270,10 @@ function Workspace({ workspace }: { workspace: Awaited<ReturnType<typeof getWork
   const stats = data.stats.find((s) => s.client_id === clientId);
   const weeklyCompleted = Number(stats?.weekly_completions ?? 0);
   const weeklyAssigned = Number(stats?.weekly_assignments ?? 0);
-  const streak = calculateStreak(
-    logs.map((l) => l.timestamp.slice(0, 10)),
-    localDate(),
-  );
+  const activityDates = data.activityDays
+    .filter((d) => d.client_id === clientId)
+    .map((d) => d.activity_date ?? "");
+  const streak = calculateStreak(activityDates, localDate());
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["coaching"] });
   };
@@ -463,6 +465,7 @@ function Workspace({ workspace }: { workspace: Awaited<ReturnType<typeof getWork
                   }
                   streak={streak}
                   weeklyAssigned={weeklyAssigned}
+                  activityDates={activityDates}
                   weeklyCompleted={weeklyCompleted}
                   readOnly={preview || !link}
                   saving={setMutation.isPending || finishMutation.isPending}
@@ -533,10 +536,10 @@ function Workspace({ workspace }: { workspace: Awaited<ReturnType<typeof getWork
                 streak={streak}
                 weeklyCompleted={weeklyCompleted}
                 weeklyAssigned={weeklyAssigned}
-                trainingSeconds={data.workoutLogs
+                trainingSeconds={data.activityDays
                   .filter((l) => l.client_id === clientId)
-                  .reduce((n, l) => n + l.duration_seconds, 0)}
-                activityDates={logs.map((l) => l.timestamp.slice(0, 10))}
+                  .reduce((n, l) => n + Number(l.duration_seconds ?? 0), 0)}
+                activityDates={activityDates}
               />
             )}
           </>
