@@ -27,13 +27,13 @@ export const Route = createFileRoute("/")({
   }),
   head: () => ({
     meta: [
-      { title: "Forma — Personal Performance Coaching" },
+      { title: "ONE PERCENT — Personal Performance Coaching" },
       {
         name: "description",
         content:
           "Adaptive training, guided recovery, and personal coaching in one refined performance experience.",
       },
-      { property: "og:title", content: "Forma — Personal Performance Coaching" },
+      { property: "og:title", content: "ONE PERCENT — Personal Performance Coaching" },
       {
         property: "og:description",
         content:

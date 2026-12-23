@@ -3,12 +3,12 @@ import { cn } from "@/lib/utils";
 
 export function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="flex items-center gap-3" aria-label="Forma Performance Club">
+    <div className="flex items-center gap-3" aria-label="ONE PERCENT Performance Club">
       <div className="relative grid size-9 place-items-center rounded-xl border border-primary/30 bg-primary text-primary-foreground shadow-[0_0_30px_var(--volt-soft)]">
         <Activity className="size-5" strokeWidth={2.4} aria-hidden="true" />
       </div>
       <div className={cn(compact && "hidden sm:block")}>
-        <div className="text-[15px] font-bold tracking-[0.24em]">FORMA</div>
+        <div className="text-[15px] font-bold tracking-[0.18em]">ONE PERCENT</div>
         <div className="mt-0.5 text-[8px] font-medium tracking-[0.22em] text-muted-foreground">
           PERFORMANCE CLUB
         </div>

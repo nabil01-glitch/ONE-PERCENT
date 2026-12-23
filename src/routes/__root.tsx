@@ -82,14 +82,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Forma — Personal Performance Coaching" },
+      { title: "ONE PERCENT — Personal Performance Coaching" },
       {
         name: "description",
         content:
           "Adaptive training, guided recovery, and personal coaching in one refined performance experience.",
       },
-      { name: "author", content: "Forma" },
-      { property: "og:title", content: "Forma — Personal Performance Coaching" },
+      { name: "author", content: "ONE PERCENT" },
+      { property: "og:title", content: "ONE PERCENT — Personal Performance Coaching" },
       {
         property: "og:description",
         content:
