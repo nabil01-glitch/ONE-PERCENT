@@ -20,8 +20,9 @@ import {
   saveSetLog,
   completeWorkout,
   completeRecovery,
-  saveAdaptation,
 } from "@/lib/coaching.functions";
+import { adaptWorkoutAI } from "@/lib/ai-coaching.functions";
+import { sessionSchema, type AdaptedSession } from "@/lib/ai-coaching";
 import { adherence, calculateStreak, localDate, youtubeId } from "@/lib/coaching";
 import {
   exercises as imageExercises,
@@ -98,7 +99,7 @@ function Dashboard() {
 }
 function AccountSetup({ name, invite }: { name: string; invite: string | undefined }) {
   const [fullName, setFullName] = useState(name);
-  const [role, setRole] = useState<"coach" | "client">(invite ? "client" : "coach");
+  const [role, setRole] = useState<"coach" | "client">("client");
   const [code, setCode] = useState(invite ?? "");
   const save = useServerFn(setupAccount);
   const qc = useQueryClient();
@@ -212,16 +213,31 @@ function Workspace({ workspace }: { workspace: Awaited<ReturnType<typeof getWork
   const assignment = assignments.find((a) => a.id === assignmentId) ?? assignments[0];
   const workout = data.workouts.find((w) => w.id === assignment?.workout_id);
   const items = data.items.filter((i) => i.workout_id === workout?.id);
+  const [previewSession, setPreviewSession] = useState<{
+    id: string;
+    session: AdaptedSession;
+  } | null>(null);
+  const persisted = sessionSchema.safeParse(assignment?.adapted_session);
+  const adapted =
+    previewSession?.id === assignment?.id
+      ? previewSession?.session
+      : persisted.success
+        ? persisted.data
+        : null;
   const exercises: Exercise[] = items.map((i) => {
     const ex = data.exercises.find((e) => e.id === i.exercise_id);
+    const adaptedItem = adapted?.exercises.find((e) => e.id === i.id);
     return {
       id: i.id,
-      name: ex?.name ?? "Exercise",
-      focus: ex?.muscle_group ?? "",
-      sets: i.sets,
-      reps: i.reps,
-      rest: `${i.rest_seconds}s rest`,
-      youtubeId: youtubeId(ex?.youtube_url ?? "") ?? "",
+      name: adaptedItem?.name ?? ex?.name ?? "Exercise",
+      focus: adaptedItem?.cue ?? ex?.coaching_cue ?? ex?.muscle_group ?? "",
+      sets: adaptedItem?.sets ?? i.sets,
+      reps: adaptedItem ? `${adaptedItem.reps} reps` : i.reps,
+      rest: `${adaptedItem?.rest_seconds ?? i.rest_seconds}s rest`,
+      youtubeId:
+        adaptedItem && adaptedItem.name !== ex?.name
+          ? ""
+          : (youtubeId(ex?.youtube_url ?? "") ?? ""),
       image:
         imageExercises.find((e) => e.name === ex?.name)?.image ??
         (youtubeId(ex?.youtube_url ?? "")
@@ -301,12 +317,16 @@ function Workspace({ workspace }: { workspace: Awaited<ReturnType<typeof getWork
     },
     onError: (e) => toast.error(e.message),
   });
-  const adapt = useServerFn(saveAdaptation);
+  const adapt = useServerFn(adaptWorkoutAI);
   const adaptMutation = useMutation({
     mutationFn: adapt,
-    onSuccess: () => {
+    retry: false,
+    onSuccess: (session, variables) => {
+      if (variables.data.preview) setPreviewSession({ id: variables.data.assignmentId, session });
       refresh();
-      toast.success("Adaptation preferences saved");
+      toast.success(
+        preview ? "Preview adaptation ready · No client data changed" : "AI adaptation saved",
+      );
     },
     onError: (e) => toast.error(e.message),
   });
@@ -359,6 +379,19 @@ function Workspace({ workspace }: { workspace: Awaited<ReturnType<typeof getWork
         <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Brand />
           <div className="flex items-center gap-2">
+            {coachView && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full text-[10px]"
+                disabled={!workspace.links.length}
+                onClick={() =>
+                  navigate({ to: "/dashboard", search: { client: workspace.links[0]?.client_id } })
+                }
+              >
+                Preview Client
+              </Button>
+            )}
             {preview && (
               <Button
                 variant="outline"
@@ -459,7 +492,7 @@ function Workspace({ workspace }: { workspace: Awaited<ReturnType<typeof getWork
                   exercises={exercises}
                   clientName={profile.full_name}
                   workoutName={workout?.name ?? "Your next workout starts here."}
-                  coachNote={workout?.description ?? ""}
+                  coachNote={adapted?.coachNote ?? workout?.description ?? ""}
                   coachName={
                     data.profiles.find((p) => p.id === link?.coach_id)?.full_name ?? "Your coach"
                   }
@@ -470,7 +503,13 @@ function Workspace({ workspace }: { workspace: Awaited<ReturnType<typeof getWork
                   readOnly={preview || !link}
                   saving={setMutation.isPending || finishMutation.isPending}
                   setValues={setValues}
-                  duration={workout?.estimated_minutes ?? 45}
+                  duration={
+                    adapted
+                      ? Math.ceil(adapted.estimatedSeconds / 60)
+                      : (workout?.estimated_minutes ?? 45)
+                  }
+                  adapting={adaptMutation.isPending}
+                  canAdapt={Boolean(assignment && link && !sets.length)}
                   adaptation={adaptation}
                   onToggleSet={(exerciseId, setNumber) => {
                     if (!assignment || preview) return;
@@ -499,15 +538,19 @@ function Workspace({ workspace }: { workspace: Awaited<ReturnType<typeof getWork
                       },
                     });
                   }}
-                  onAdapt={(next) => {
+                  onAdapt={async (next) => {
+                    if (!assignment) throw new Error("No workout assigned for this date.");
+                    await adaptMutation.mutateAsync({
+                      data: {
+                        assignmentId: assignment.id,
+                        time: next.time as 15 | 30 | 45,
+                        equipment: next.equipment as "Bodyweight" | "Hotel Dumbbells" | "Full Gym",
+                        energy: next.energy as "Low" | "Medium" | "High",
+                        note: next.note,
+                        preview,
+                      },
+                    });
                     setAdaptation(next);
-                    if (assignment && !preview)
-                      adaptMutation.mutate({
-                        data: {
-                          assignmentId: assignment.id,
-                          notes: `${next.time}m · ${next.equipment} · ${next.energy} energy${next.note ? ` · ${next.note}` : ""}`,
-                        },
-                      });
                   }}
                   onOpenVideo={setSelectedVideo}
                   onCompleteWorkout={async (elapsed) => {

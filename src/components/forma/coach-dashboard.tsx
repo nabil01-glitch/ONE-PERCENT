@@ -1,3 +1,4 @@
+import { AIBriefWidget } from "./ai-brief";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -63,6 +64,7 @@ type Props = {
 };
 const inputClass = "h-11 rounded-xl border-border bg-background/50";
 export function CoachDashboard({ data, userId, name, clientIds, onPreview }: Props) {
+  const [profileClient, setProfileClient] = useState<CoachingProfile | null>(null);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [exercise, setExercise] = useState<LibraryExercise | null | undefined>(undefined);
@@ -204,19 +206,32 @@ export function CoachDashboard({ data, userId, name, clientIds, onPreview }: Pro
                         {a.is_adapted_by_ai && (
                           <span className="mr-1 text-primary">AI adapted · </span>
                         )}
+                        {a.needs_coach_review && (
+                          <strong className="mr-1 text-primary">Coach review required · </strong>
+                        )}
                         {a.adaptation_notes}
                       </p>
                     )}
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onPreview(client.id)}
-                    className="rounded-full text-xs"
-                  >
-                    <Eye className="size-3.5" />
-                    Preview as Client
-                  </Button>
+                  <div className="flex flex-col gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="rounded-full text-xs"
+                      onClick={() => setProfileClient(client)}
+                    >
+                      Client profile
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onPreview(client.id)}
+                      className="rounded-full text-xs"
+                    >
+                      <Eye className="size-3.5" />
+                      Preview as Client
+                    </Button>
+                  </div>
                 </article>
               );
             })}
@@ -230,31 +245,36 @@ export function CoachDashboard({ data, userId, name, clientIds, onPreview }: Pro
                 <Bot className="size-5" />
               </div>
               <span className="rounded-full border border-primary-foreground/20 px-2.5 py-1 text-[8px] font-bold uppercase tracking-[0.14em]">
-                AI coming next
+                Gemini Co-Pilot
               </span>
             </div>
             <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.17em] opacity-60">
-              AI weekly brief
+              AI Co-Pilot
             </p>
             <h2 className="mt-2 text-2xl font-semibold leading-tight tracking-[-0.04em]">
-              Real progress. Ready for your next insight.
+              Your next coaching insight.
             </h2>
-            <div className="mt-6 space-y-5 text-xs leading-6">
-              <p>
-                {data.workoutLogs.length} completed workouts and {data.recoveryLogs.length} recovery
-                sessions in your recent journal.
-              </p>
-              <p>
-                Client adaptations and completion data are saved securely. AI-generated
-                recommendations will be connected in the next step.
-              </p>
-            </div>
-            <p className="mt-6 border-t border-primary-foreground/15 pt-4 text-[10px] leading-5 opacity-65">
-              This is a live data summary, not an AI-generated brief.
+            <p className="mt-4 text-xs leading-6">
+              Review recent activity, adaptations, and clients who may need a check-in.
             </p>
+            <AIBriefWidget />
           </div>
         </aside>
       </div>
+      <Dialog
+        open={Boolean(profileClient)}
+        onOpenChange={(open) => !open && setProfileClient(null)}
+      >
+        <DialogContent className="max-h-[85vh] overflow-y-auto rounded-2xl border-border bg-card">
+          <DialogHeader>
+            <DialogTitle>{profileClient?.full_name} · Client profile</DialogTitle>
+            <DialogDescription>
+              Seven-day training, recovery and adaptation review.
+            </DialogDescription>
+          </DialogHeader>
+          {profileClient && <AIBriefWidget key={profileClient.id} clientId={profileClient.id} />}
+        </DialogContent>
+      </Dialog>
       <section className="mt-7">
         <SectionHeading
           eyebrow="Programming"

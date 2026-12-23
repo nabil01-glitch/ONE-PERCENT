@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { sessionSchema } from "@/lib/ai-coaching";
 import { exerciseSchema, planSchema, setLogSchema } from "@/lib/coaching";
 
 export const getWorkspace = createServerFn({ method: "GET" })
@@ -220,7 +221,13 @@ export const saveSetLog = createServerFn({ method: "POST" })
       .eq("id", data.workout_exercise_id)
       .eq("workout_id", assignment.data.workout_id)
       .single();
-    if (item.error || data.set_number > item.data.sets)
+    const adapted = sessionSchema.safeParse(assignment.data.adapted_session);
+    const maxSets = adapted.success
+      ? (adapted.data.exercises.find((e) => e.id === data.workout_exercise_id)?.sets ??
+        item.data?.sets ??
+        0)
+      : (item.data?.sets ?? 0);
+    if (item.error || data.set_number > maxSets)
       throw new Error("This set is not part of your workout.");
     if (data.remove) {
       const result = await context.supabase

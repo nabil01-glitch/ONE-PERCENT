@@ -1,0 +1,7 @@
+ALTER TABLE public.workout_assignments ADD COLUMN adapted_session jsonb, ADD COLUMN adapted_at timestamptz, ADD COLUMN needs_coach_review boolean NOT NULL DEFAULT false, ADD COLUMN adaptation_count integer NOT NULL DEFAULT 0, ADD COLUMN ai_generation_pending boolean NOT NULL DEFAULT false;
+REVOKE UPDATE ON public.workout_assignments FROM authenticated;
+GRANT UPDATE (assigned_date) ON public.workout_assignments TO authenticated;
+CREATE OR REPLACE VIEW public.coach_client_stats WITH (security_invoker=true) AS SELECT cc.coach_id, cc.client_id,
+(SELECT count(*) FROM public.workout_assignments wa WHERE wa.client_id=cc.client_id AND wa.coach_id=cc.coach_id AND wa.assigned_date BETWEEN current_date-6 AND current_date) AS weekly_assignments,
+(SELECT count(*) FROM public.workout_logs wl JOIN public.workout_assignments wa ON wa.id=wl.assignment_id WHERE wl.client_id=cc.client_id AND wl.coach_id=cc.coach_id AND wa.assigned_date BETWEEN current_date-6 AND current_date) AS weekly_completions,
+(SELECT coalesce(sum(greatest(wa.adaptation_count,case when wa.is_adapted_by_ai then 1 else 0 end)),0)::bigint FROM public.workout_assignments wa WHERE wa.client_id=cc.client_id AND wa.coach_id=cc.coach_id) AS ai_adaptations FROM public.client_coaches cc;

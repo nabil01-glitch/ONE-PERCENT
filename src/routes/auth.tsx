@@ -2,7 +2,6 @@ import { useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Loader2, Mail } from "lucide-react";
-import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { Brand } from "@/components/forma/primitives";
@@ -76,7 +75,7 @@ function Auth() {
       setBusy(false);
     }
   }
-  async function social(provider: "google" | "lovable") {
+  async function social(provider: "google") {
     setBusy(true);
     setError("");
     try {
@@ -250,16 +249,6 @@ function Auth() {
                   >
                     <GoogleMark />
                     Continue with Google
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => social("lovable")}
-                    className="h-12 w-full rounded-xl"
-                  >
-                    <LovableMark className="size-[18px]" />
-                    Continue with Lovable
                   </Button>
                 </div>
                 <Link

@@ -37,7 +37,9 @@ type ClientTodayProps = {
   duration: number;
   adaptation: Adaptation;
   onToggleSet: (exerciseId: string, setNumber: number) => void;
-  onAdapt: (adaptation: Adaptation) => void;
+  onAdapt: (adaptation: Adaptation) => Promise<void>;
+  adapting: boolean;
+  canAdapt: boolean;
   onOpenVideo: (exercise: Exercise) => void;
   onCompleteWorkout: (elapsed: number) => Promise<void>;
   exercises: Exercise[];
@@ -62,6 +64,8 @@ export function ClientToday({
   adaptation,
   onToggleSet,
   onAdapt,
+  adapting,
+  canAdapt,
   onOpenVideo,
   onCompleteWorkout,
   onOpenRecovery,
@@ -141,7 +145,7 @@ export function ClientToday({
           <button
             type="button"
             onClick={() => setAdaptOpen(true)}
-            disabled={readOnly || !exercises.length}
+            disabled={!canAdapt || adapting || !exercises.length}
             className="mt-4 inline-flex h-9 items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-4 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
           >
             <Sparkles className="size-3.5" aria-hidden="true" />
@@ -567,8 +571,9 @@ export function ClientToday({
         open={adaptOpen}
         onOpenChange={setAdaptOpen}
         adaptation={adaptation}
-        onApply={(next) => {
-          onAdapt(next);
+        busy={adapting}
+        onApply={async (next) => {
+          await onAdapt(next);
           setAdaptOpen(false);
         }}
       />
@@ -581,12 +586,15 @@ function AdaptWorkoutSheet({
   onOpenChange,
   adaptation,
   onApply,
+  busy,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   adaptation: Adaptation;
-  onApply: (adaptation: Adaptation) => void;
+  onApply: (adaptation: Adaptation) => Promise<void>;
+  busy: boolean;
 }) {
+  const [aiError, setAIError] = useState("");
   const [time, setTime] = useState(adaptation.time);
   const [equipment, setEquipment] = useState(adaptation.equipment);
   const [energy, setEnergy] = useState(adaptation.energy);
@@ -648,12 +656,30 @@ function AdaptWorkoutSheet({
         </div>
         <button
           type="button"
-          onClick={() => onApply({ time, equipment, energy, note })}
+          disabled={busy}
+          onClick={async () => {
+            setAIError("");
+            try {
+              await onApply({ time, equipment, energy, note });
+            } catch (e) {
+              setAIError(e instanceof Error ? e.message : "Please try again.");
+            }
+          }}
           className="mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-bold text-primary-foreground transition-opacity hover:opacity-90"
         >
           <Sparkles className="size-4" />
-          Adapt my workout
+          {busy ? "Gemini is adapting your workout…" : "Adapt my workout"}
         </button>
+        {busy && (
+          <p role="status" className="mt-3 text-xs text-primary">
+            Checking movement patterns, equipment and your time cap…
+          </p>
+        )}
+        {aiError && (
+          <p role="alert" className="mt-3 text-xs text-destructive">
+            {aiError}
+          </p>
+        )}
         <p className="mt-3 text-center text-[10px] text-muted-foreground">
           Your original plan stays available with your coach.
         </p>
@@ -719,13 +745,20 @@ export function VideoDemoDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="aspect-video w-full bg-surface-deep">
-          <iframe
-            className="h-full w-full"
-            src={`https://www.youtube-nocookie.com/embed/${exercise.youtubeId}?autoplay=1&rel=0`}
-            title={`${exercise.name} demonstration`}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            allowFullScreen
-          />
+          {exercise.youtubeId ? (
+            <iframe
+              className="h-full w-full"
+              src={`https://www.youtube-nocookie.com/embed/${exercise.youtubeId}?autoplay=1&rel=0`}
+              title={`${exercise.name} demonstration`}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowFullScreen
+            />
+          ) : (
+            <p className="grid h-full place-items-center p-8 text-center text-sm text-muted-foreground">
+              No verified video for this adapted movement. Follow the coaching cue or ask your coach
+              for a demonstration.
+            </p>
+          )}
         </div>
         <div className="flex items-center justify-between gap-4 p-4 text-[10px] text-muted-foreground sm:px-6">
           <span>Watch the full movement before your first set.</span>

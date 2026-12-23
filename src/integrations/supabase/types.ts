@@ -314,36 +314,51 @@ export type Database = {
       }
       workout_assignments: {
         Row: {
+          adaptation_count: number
           adaptation_notes: string | null
+          adapted_at: string | null
+          adapted_session: Json | null
+          ai_generation_pending: boolean
           assigned_date: string
           client_id: string
           coach_id: string
           created_at: string
           id: string
           is_adapted_by_ai: boolean
+          needs_coach_review: boolean
           status: string
           workout_id: string
         }
         ComputedFields: never
         Insert: {
+          adaptation_count?: number
           adaptation_notes?: string | null
+          adapted_at?: string | null
+          adapted_session?: Json | null
+          ai_generation_pending?: boolean
           assigned_date: string
           client_id: string
           coach_id: string
           created_at?: string
           id?: string
           is_adapted_by_ai?: boolean
+          needs_coach_review?: boolean
           status?: string
           workout_id: string
         }
         Update: {
+          adaptation_count?: number
           adaptation_notes?: string | null
+          adapted_at?: string | null
+          adapted_session?: Json | null
+          ai_generation_pending?: boolean
           assigned_date?: string
           client_id?: string
           coach_id?: string
           created_at?: string
           id?: string
           is_adapted_by_ai?: boolean
+          needs_coach_review?: boolean
           status?: string
           workout_id?: string
         }
