@@ -79,23 +79,26 @@ export function Recover({ onComplete }: { onComplete: (session: RecoverySession)
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 pb-36 pt-7 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-5xl px-4 pb-[calc(9rem_+_env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pt-7 lg:px-8">
       <header className="mx-auto max-w-xl text-center">
-        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary">
+        <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary sm:mb-4">
           <Sparkles className="size-3" />
           15-minute recovery
         </div>
-        <h1 className="text-3xl font-semibold tracking-[-0.05em] sm:text-5xl">
+        <h1 className="text-3xl font-semibold leading-[1.1] tracking-[-0.05em] sm:text-5xl sm:leading-none">
           Recovery, without overthinking.
         </h1>
-        <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-muted-foreground">
+        <p className="mx-auto mt-3 max-w-md text-[13px] leading-5 text-muted-foreground sm:mt-4 sm:text-sm sm:leading-6">
           Give the wheel a spin. We’ll choose the right reset for your rest day—all you need is a
           little space.
         </p>
       </header>
 
-      <section className="mt-8 flex flex-col items-center" aria-label="Recovery session spinner">
-        <div className="relative w-full max-w-[370px] px-3">
+      <section
+        className="mt-4 flex flex-col items-center sm:mt-8"
+        aria-label="Recovery session spinner"
+      >
+        <div className="relative w-full max-w-[min(320px,38dvh)] px-3 sm:max-w-[370px]">
           <div className="absolute inset-8 rounded-full bg-primary/5 blur-3xl" />
           <div className="absolute -top-1 left-1/2 z-20 -translate-x-1/2" aria-hidden="true">
             <svg width="34" height="42" viewBox="0 0 34 42">
@@ -186,12 +189,12 @@ export function Recover({ onComplete }: { onComplete: (session: RecoverySession)
           type="button"
           onClick={spin}
           disabled={spinning}
-          className="group mt-7 inline-flex h-13 min-w-56 items-center justify-center gap-2 rounded-2xl bg-primary px-7 text-sm font-bold text-primary-foreground transition-all hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-65"
+          className="group mt-4 inline-flex h-12 min-w-56 items-center justify-center gap-2 rounded-2xl bg-primary px-7 text-sm font-bold text-primary-foreground transition-all hover:-translate-y-0.5 disabled:translate-y-0 disabled:opacity-65 sm:mt-7 sm:h-13"
         >
           <RotateCcw className={cn("size-4", spinning && "animate-spin")} />
           {spinning ? "Finding your reset…" : selected ? "Spin again" : "Spin the wheel"}
         </button>
-        <p className="mt-3 text-[10px] text-muted-foreground">
+        <p className="mt-2 text-[10px] text-muted-foreground sm:mt-3">
           8 guided sessions · No equipment needed
         </p>
       </section>

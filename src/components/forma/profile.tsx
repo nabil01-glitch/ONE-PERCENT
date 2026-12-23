@@ -15,7 +15,7 @@ const week = [
 
 export function Profile({ logs }: { logs: ActivityLog[] }) {
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 pb-36 pt-7 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-5xl px-4 pb-[calc(9rem_+_env(safe-area-inset-bottom))] pt-7 sm:px-6 lg:px-8">
       <section className="flex items-center justify-between gap-4">
         <div>
           <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
