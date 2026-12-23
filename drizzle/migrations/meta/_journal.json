@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798047144005,
+      "tag": "0000_create_one_percent_coaching_workspace",
+      "breakpoints": true
+    }
+  ]
+}
