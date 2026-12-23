@@ -1,19 +1,20 @@
 import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowUpRight,
   Bot,
   Check,
-  ChevronRight,
   CircleGauge,
-  Clock3,
+  Copy,
   Dumbbell,
-  Link2,
+  Eye,
+  Pencil,
   Plus,
   Sparkles,
   Trash2,
   Users,
   Youtube,
-  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -24,6 +25,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -31,24 +34,71 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ProgressRing, SectionHeading } from "@/components/forma/primitives";
-import { clients, type Adaptation, type AssignedPlan, type PlanExercise } from "@/lib/forma-data";
+import { SectionHeading } from "@/components/forma/primitives";
+import {
+  createInvite,
+  saveExercise,
+  savePlan,
+  assignWorkout,
+  getCoachingData,
+} from "@/lib/coaching.functions";
+import {
+  adherence,
+  calculateStreak,
+  exerciseSchema,
+  localDate,
+  movementPatterns,
+  type CoachingProfile,
+  type LibraryExercise,
+} from "@/lib/coaching";
 import { cn } from "@/lib/utils";
 
-export function CoachDashboard({
-  latestAdaptation,
-  assignedPlans,
-  onAssignPlan,
-}: {
-  latestAdaptation: Adaptation;
-  assignedPlans: AssignedPlan[];
-  onAssignPlan: (plan: AssignedPlan) => void;
-}) {
+type Data = Awaited<ReturnType<typeof getCoachingData>>;
+type Props = {
+  data: Data;
+  userId: string;
+  name: string;
+  clientIds: string[];
+  onPreview: (id: string) => void;
+};
+const inputClass = "h-11 rounded-xl border-border bg-background/50";
+export function CoachDashboard({ data, userId, name, clientIds, onPreview }: Props) {
   const [builderOpen, setBuilderOpen] = useState(false);
-  const averageAdherence = Math.round(
-    clients.reduce((total, client) => total + client.adherence, 0) / clients.length,
-  );
-
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [exercise, setExercise] = useState<LibraryExercise | null | undefined>(undefined);
+  const [reassign, setReassign] = useState<string | null>(null);
+  const clients = data.profiles.filter((p) => clientIds.includes(p.id));
+  const avg = clients.length
+    ? Math.round(
+        data.stats.reduce(
+          (n, s) =>
+            n + adherence(Number(s.weekly_completions ?? 0), Number(s.weekly_assignments ?? 0)),
+          0,
+        ) / clients.length,
+      )
+    : 0;
+  const adaptations = data.stats.reduce((n, s) => n + Number(s.ai_adaptations ?? 0), 0);
+  const entries = [
+    ...data.workoutLogs.map((l) => ({
+      id: l.id,
+      clientId: l.client_id,
+      title:
+        data.workouts.find(
+          (w) => w.id === data.assignments.find((a) => a.id === l.assignment_id)?.workout_id,
+        )?.name ?? "Workout",
+      date: l.completed_at,
+      detail: `${Math.round(l.duration_seconds / 60)} min · Workout complete`,
+      adapted: l.is_adapted_by_ai,
+    })),
+    ...data.recoveryLogs.map((l) => ({
+      id: l.id,
+      clientId: l.client_id,
+      title: l.session_name,
+      date: l.completed_at,
+      detail: "15 min · Recovery complete",
+      adapted: l.is_adapted_by_ai,
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
   return (
     <div className="mx-auto w-full max-w-7xl px-4 pb-16 pt-7 sm:px-6 lg:px-8">
       <header className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
@@ -57,33 +107,31 @@ export function CoachDashboard({
             Coach workspace
           </p>
           <h1 className="text-3xl font-semibold tracking-[-0.05em] sm:text-4xl">
-            Good evening, Nabil<span className="text-primary">.</span>
+            Welcome, {name.split(" ")[0]}
+            <span className="text-primary">.</span>
           </h1>
           <p className="mt-3 text-sm text-muted-foreground">
-            Two clients are moving well. Here’s what needs your attention.
+            {clients.length
+              ? `${clients.length} linked clients. Here’s your live coaching overview.`
+              : "Invite your first client to start their next chapter."}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setBuilderOpen(true)}
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground transition-transform hover:-translate-y-0.5"
-        >
-          <Plus className="size-4" />
-          New workout plan
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setInviteOpen(true)} className="h-12 rounded-xl">
+            <Users className="size-4" />
+            Invite client
+          </Button>
+          <Button onClick={() => setBuilderOpen(true)} className="h-12 rounded-xl font-bold">
+            <Plus className="size-4" />
+            New workout plan
+          </Button>
+        </div>
       </header>
-
       <section className="mt-7 grid grid-cols-3 gap-2.5 sm:gap-4">
-        <CoachMetric icon={Users} value="2" label="Active clients" note="Both on track" />
-        <CoachMetric
-          icon={CircleGauge}
-          value={`${averageAdherence}%`}
-          label="Avg. adherence"
-          note="+6% this week"
-        />
-        <CoachMetric icon={Sparkles} value="3" label="AI adaptations" note="Across 2 clients" />
+        <Metric icon={Users} value={String(clients.length)} label="Active clients" />
+        <Metric icon={CircleGauge} value={`${avg}%`} label="Avg. adherence" />
+        <Metric icon={Sparkles} value={String(adaptations)} label="AI adaptations" />
       </section>
-
       <div className="mt-6 grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,0.7fr)]">
         <section className="card-sheen min-w-0 rounded-2xl border border-border p-4 sm:p-6">
           <SectionHeading
@@ -96,84 +144,82 @@ export function CoachDashboard({
               </span>
             }
           />
-
-          <div className="space-y-3 lg:hidden">
-            {clients.map((client) => (
-              <ClientMobileCard
-                key={client.id}
-                client={client}
-                latestAdaptation={latestAdaptation}
-              />
-            ))}
-          </div>
-
-          <div className="hidden overflow-x-auto lg:block">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="border-b border-border text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                  <th className="pb-3 pr-4">Client</th>
-                  <th className="pb-3 pr-4">Adherence</th>
-                  <th className="pb-3 pr-4">Current plan</th>
-                  <th className="pb-3 pr-4">Latest adaptation</th>
-                  <th className="pb-3">Last active</th>
-                </tr>
-              </thead>
-              <tbody>
-                {clients.map((client) => {
-                  const adaptation =
-                    client.id === "alex"
-                      ? `${latestAdaptation.time}m · ${latestAdaptation.equipment} · ${latestAdaptation.energy} energy`
-                      : client.adaptation;
-                  return (
-                    <tr key={client.id} className="border-b border-border last:border-0">
-                      <td className="py-5 pr-4">
-                        <div className="flex items-center gap-3">
-                          <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-secondary text-[10px] font-bold text-primary">
-                            {client.initials}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="whitespace-nowrap text-xs font-semibold">{client.name}</p>
-                            <p className="mt-1 max-w-40 truncate text-[10px] text-muted-foreground">
-                              {client.context}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-5 pr-4">
-                        <div className="flex items-center gap-2">
-                          <div className="h-1.5 w-14 overflow-hidden rounded-full bg-secondary">
-                            <div
-                              className="h-full rounded-full bg-primary"
-                              style={{ width: `${client.adherence}%` }}
-                            />
-                          </div>
-                          <span className="text-xs font-semibold tabular-nums">
-                            {client.adherence}%
-                          </span>
-                        </div>
-                      </td>
-                      <td className="max-w-36 py-5 pr-4">
-                        <p className="truncate text-[11px]">{client.plan}</p>
-                      </td>
-                      <td className="max-w-44 py-5 pr-4">
-                        <span className="inline-flex rounded-full bg-primary/10 px-2 py-1 text-[8px] font-bold uppercase tracking-[0.1em] text-primary">
-                          AI adapted
-                        </span>
-                        <p className="mt-1.5 truncate text-[10px] text-muted-foreground">
-                          {adaptation}
-                        </p>
-                      </td>
-                      <td className="whitespace-nowrap py-5 text-[10px] text-muted-foreground">
-                        {client.lastWorkout}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          {!clients.length && (
+            <p className="py-8 text-center text-xs leading-6 text-muted-foreground">
+              Your real clients will appear here after accepting an invitation.
+              <br />
+              No sample accounts are mixed into your workspace.
+            </p>
+          )}
+          <div className="space-y-3">
+            {clients.map((client) => {
+              const stats = data.stats.find((s) => s.client_id === client.id);
+              const pct = adherence(
+                Number(stats?.weekly_completions ?? 0),
+                Number(stats?.weekly_assignments ?? 0),
+              );
+              const a = data.assignments.find((a) => a.client_id === client.id);
+              const logs = entries.filter((e) => e.clientId === client.id);
+              const streak = calculateStreak(
+                logs.map((l) => l.date.slice(0, 10)),
+                localDate(),
+              );
+              return (
+                <article
+                  key={client.id}
+                  className="grid gap-4 rounded-2xl border border-border bg-background/35 p-4 lg:grid-cols-[minmax(0,1fr)_100px_minmax(0,1fr)_auto] lg:items-center"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-[10px] font-bold text-primary">
+                      {initials(client.full_name)}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-semibold">{client.full_name}</h3>
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        {streak} day streak ·{" "}
+                        {logs.length
+                          ? new Date(logs[0]?.date ?? "").toLocaleDateString()
+                          : "Not active yet"}
+                      </p>
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold tabular-nums">{pct}% adherence</p>
+                    <div className="mt-2 h-1.5 rounded-full bg-secondary">
+                      <div
+                        className="h-full rounded-full bg-primary"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-[11px]">
+                      {data.workouts.find((w) => w.id === a?.workout_id)?.name ??
+                        "No workout assigned"}
+                    </p>
+                    {a?.adaptation_notes && (
+                      <p className="mt-1.5 text-[10px] text-muted-foreground">
+                        {a.is_adapted_by_ai && (
+                          <span className="mr-1 text-primary">AI adapted · </span>
+                        )}
+                        {a.adaptation_notes}
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onPreview(client.id)}
+                    className="rounded-full text-xs"
+                  >
+                    <Eye className="size-3.5" />
+                    Preview as Client
+                  </Button>
+                </article>
+              );
+            })}
           </div>
         </section>
-
         <aside className="relative overflow-hidden rounded-2xl border border-primary/25 bg-primary p-5 text-primary-foreground sm:p-6">
           <div className="absolute -right-12 -top-12 size-48 rounded-full border-[32px] border-primary-foreground/5" />
           <div className="relative">
@@ -182,475 +228,815 @@ export function CoachDashboard({
                 <Bot className="size-5" />
               </div>
               <span className="rounded-full border border-primary-foreground/20 px-2.5 py-1 text-[8px] font-bold uppercase tracking-[0.14em]">
-                Sample insight
+                AI coming next
               </span>
             </div>
             <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.17em] opacity-60">
               AI weekly brief
             </p>
             <h2 className="mt-2 text-2xl font-semibold leading-tight tracking-[-0.04em]">
-              Consistency is climbing. Keep the next step small.
+              Real progress. Ready for your next insight.
             </h2>
-            <div className="mt-6 space-y-5">
-              <BriefItem
-                name="Alex"
-                text="Adherence is up 8% despite three travel days. The 30-minute adaptations are working—keep that option available."
-              />
-              <BriefItem
-                name="Maya"
-                text="Five sessions completed with strong recovery scores. A 2.5 kg lower-body progression is appropriate next week."
-              />
-              <BriefItem
-                name="Team"
-                text="Recovery spins are up 20%. Keep two guided resets in each weekly rhythm."
-              />
+            <div className="mt-6 space-y-5 text-xs leading-6">
+              <p>
+                {data.workoutLogs.length} completed workouts and {data.recoveryLogs.length} recovery
+                sessions in your recent journal.
+              </p>
+              <p>
+                Client adaptations and completion data are saved securely. AI-generated
+                recommendations will be connected in the next step.
+              </p>
             </div>
-            <div className="mt-6 border-t border-primary-foreground/15 pt-4 text-[10px] leading-5 opacity-65">
-              Generated from sample adherence, adaptation, and recovery data for this preview.
-            </div>
+            <p className="mt-6 border-t border-primary-foreground/15 pt-4 text-[10px] leading-5 opacity-65">
+              This is a live data summary, not an AI-generated brief.
+            </p>
           </div>
         </aside>
       </div>
-
       <section className="mt-7">
         <SectionHeading
           eyebrow="Programming"
-          title="Assigned workout plans"
+          title="Workout plans"
           action={
-            <span className="text-[10px] text-muted-foreground tabular-nums">
-              {assignedPlans.length} plans
-            </span>
+            <span className="text-[10px] text-muted-foreground">{data.workouts.length} plans</span>
           }
         />
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {assignedPlans.map((plan) => (
-            <article
-              key={plan.id}
-              className="card-sheen group rounded-2xl border border-border p-5"
-            >
-              <div className="flex items-start justify-between gap-3">
+          {data.workouts.map((w) => (
+            <article key={w.id} className="card-sheen rounded-2xl border border-border p-5">
+              <div className="flex justify-between">
                 <div className="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
                   <Dumbbell className="size-4" />
                 </div>
-                <span className="rounded-full bg-secondary px-2.5 py-1 text-[9px] font-medium text-muted-foreground">
-                  {plan.created}
-                </span>
+                <span className="text-[10px] text-muted-foreground">{w.estimated_minutes} min</span>
               </div>
-              <h3 className="mt-4 text-base font-semibold tracking-[-0.025em]">{plan.name}</h3>
-              <p className="mt-1.5 text-[11px] text-muted-foreground">
-                Assigned to <span className="text-foreground">{plan.client}</span>
-              </p>
-              <div className="mt-5 flex items-center justify-between border-t border-border pt-4">
-                <span className="text-[10px] text-muted-foreground tabular-nums">
-                  {plan.exercises} exercises
-                </span>
-                <span className="flex items-center gap-1.5 text-[10px] font-medium text-primary">
-                  <Youtube className="size-3.5" />
-                  Video linked
-                </span>
-              </div>
-              {plan.items.length > 0 ? (
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {plan.items.slice(0, 3).map((item) => (
-                    <span
-                      key={item.id}
-                      className="rounded-md bg-secondary px-2 py-1 text-[9px] text-muted-foreground"
-                    >
-                      {item.name}
-                    </span>
+              <h3 className="mt-4 text-base font-semibold tracking-tight">{w.name}</h3>
+              <div className="mt-3 space-y-2">
+                {data.assignments
+                  .filter((a) => a.workout_id === w.id)
+                  .map((a) => (
+                    <p key={a.id} className="text-[11px] text-muted-foreground">
+                      {data.profiles.find((p) => p.id === a.client_id)?.full_name} ·{" "}
+                      {a.assigned_date}
+                      {data.workoutLogs.some((l) => l.assignment_id === a.id) && (
+                        <span className="ml-2 text-primary">Completed</span>
+                      )}
+                    </p>
                   ))}
-                  {plan.items.length > 3 ? (
-                    <span className="rounded-md bg-secondary px-2 py-1 text-[9px] text-muted-foreground">
-                      +{plan.items.length - 3}
-                    </span>
-                  ) : null}
+              </div>
+              <div className="mt-5 flex items-center justify-between border-t border-border pt-4">
+                <span className="text-[10px] text-muted-foreground">
+                  {data.items.filter((i) => i.workout_id === w.id).length} exercises
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setReassign(w.id)}
+                  className="text-xs text-primary"
+                >
+                  Assign again
+                </Button>
+              </div>
+            </article>
+          ))}
+        </div>
+        {!data.workouts.length && (
+          <Empty text="Build your first named workout using the exercise library." />
+        )}
+      </section>
+      <section className="mt-7">
+        <SectionHeading
+          eyebrow="Movement library"
+          title="Exercises"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setExercise(null)}
+              className="rounded-full"
+            >
+              <Plus className="size-3.5" />
+              New exercise
+            </Button>
+          }
+        />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {data.exercises.map((e) => (
+            <article key={e.id} className="card-sheen rounded-2xl border border-border p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[9px] uppercase tracking-wider text-primary">
+                    {e.movement_pattern} · {e.muscle_group}
+                  </p>
+                  <h3 className="mt-2 truncate text-sm font-semibold">{e.name}</h3>
                 </div>
-              ) : null}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Edit ${e.name}`}
+                  onClick={() => setExercise(e)}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+              </div>
+              <p className="mt-3 text-[10px] text-muted-foreground">
+                {e.default_sets} sets · {e.default_reps} · {e.rest_seconds}s rest
+              </p>
+              <p className="mt-2 text-[11px] leading-5 text-muted-foreground">{e.coaching_cue}</p>
+              <p className="mt-3 flex items-center gap-1 text-[9px] text-muted-foreground">
+                <Youtube className="size-3" />
+                {e.coach_id === null ? "Starter exercise · saves as your own copy" : "Your library"}
+              </p>
             </article>
           ))}
         </div>
       </section>
-
+      <section className="mt-7">
+        <SectionHeading eyebrow="Live client journal" title="Recent completion logs" />
+        <div className="overflow-hidden rounded-2xl border border-border bg-card/60">
+          {entries.slice(0, 30).map((e) => (
+            <article
+              key={e.id}
+              className="flex items-center gap-3 border-b border-border p-4 last:border-0"
+            >
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                <Check className="size-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate text-sm font-semibold">
+                  {data.profiles.find((p) => p.id === e.clientId)?.full_name} · {e.title}
+                </h3>
+                <p className="mt-1 text-[11px] text-muted-foreground">{e.detail}</p>
+              </div>
+              <time className="text-[10px] text-muted-foreground">
+                {new Date(e.date).toLocaleDateString()}
+              </time>
+            </article>
+          ))}
+          {!entries.length && (
+            <Empty text="Completed workouts and recovery sessions appear here live." />
+          )}
+        </div>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          {data.sets.slice(0, 12).map((s) => (
+            <p
+              key={s.id}
+              className="rounded-xl border border-border bg-card p-3 text-[11px] text-muted-foreground"
+            >
+              {data.profiles.find((p) => p.id === s.client_id)?.full_name} · Set {s.set_number} ·{" "}
+              <span className="text-foreground tabular-nums">
+                {s.reps} reps × {s.weight} kg
+              </span>
+            </p>
+          ))}
+        </div>
+      </section>
+      {data.invites.length > 0 && (
+        <section className="mt-7">
+          <SectionHeading title="Client invitations" />
+          <div className="space-y-2">
+            {data.invites.map((i) => (
+              <div
+                key={i.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-xs"
+              >
+                <span>
+                  {i.email ?? "Shareable invite"} ·{" "}
+                  <span className="text-muted-foreground">
+                    {i.status === "pending" && new Date(i.expires_at) < new Date()
+                      ? "expired"
+                      : i.status}
+                  </span>
+                </span>
+                {i.status === "pending" && (
+                  <Button variant="outline" size="sm" onClick={() => copyInvite(i.token)}>
+                    <Copy className="size-3" />
+                    Copy invite link
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      <InviteDialog open={inviteOpen} onClose={() => setInviteOpen(false)} />
+      {exercise !== undefined && (
+        <ExerciseDialog
+          exercise={exercise}
+          userId={userId}
+          onClose={() => setExercise(undefined)}
+        />
+      )}
       <WorkoutBuilder
         open={builderOpen}
-        onOpenChange={setBuilderOpen}
-        onSave={(plan) => {
-          onAssignPlan(plan);
-          setBuilderOpen(false);
-        }}
+        onClose={() => setBuilderOpen(false)}
+        clients={clients}
+        exercises={data.exercises}
       />
+      {reassign && (
+        <AssignDialog workoutId={reassign} clients={clients} onClose={() => setReassign(null)} />
+      )}
     </div>
   );
 }
-
-function CoachMetric({
+function Metric({
   icon: Icon,
   value,
   label,
-  note,
 }: {
   icon: typeof Users;
   value: string;
   label: string;
-  note: string;
 }) {
   return (
     <div className="card-sheen rounded-2xl border border-border p-3.5 sm:p-5">
-      <div className="flex items-center justify-between">
+      <div className="flex justify-between">
         <Icon className="size-4 text-primary" />
         <ArrowUpRight className="hidden size-3.5 text-muted-foreground sm:block" />
       </div>
-      <p className="mt-3 text-xl font-semibold tracking-[-0.04em] tabular-nums sm:text-3xl">
-        {value}
-      </p>
-      <p className="mt-1 text-[10px] font-medium sm:text-xs">{label}</p>
-      <p className="mt-1 hidden text-[9px] text-muted-foreground sm:block">{note}</p>
+      <p className="mt-3 text-xl font-semibold tracking-tight tabular-nums sm:text-3xl">{value}</p>
+      <p className="mt-1 text-[10px] sm:text-xs">{label}</p>
     </div>
   );
 }
-
-function ClientMobileCard({
-  client,
-  latestAdaptation,
-}: {
-  client: (typeof clients)[number];
-  latestAdaptation: Adaptation;
-}) {
-  const adaptation =
-    client.id === "alex"
-      ? `${latestAdaptation.time}m · ${latestAdaptation.equipment} · ${latestAdaptation.energy} energy`
-      : client.adaptation;
-  return (
-    <article className="rounded-2xl border border-border bg-background/35 p-4">
-      <div className="flex items-start gap-3">
-        <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-[10px] font-bold text-primary">
-          {client.initials}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="truncate text-sm font-semibold">{client.name}</h3>
-            <span className="text-sm font-semibold text-primary tabular-nums">
-              {client.adherence}%
-            </span>
-          </div>
-          <p className="mt-1 truncate text-[10px] text-muted-foreground">{client.context}</p>
-        </div>
-      </div>
-      <div className="mt-3 h-1 overflow-hidden rounded-full bg-secondary">
-        <div className="h-full rounded-full bg-primary" style={{ width: `${client.adherence}%` }} />
-      </div>
-      <div className="mt-4 rounded-xl bg-card p-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-1 text-[8px] font-bold uppercase tracking-[0.1em] text-primary">
-            <Sparkles className="size-2.5" />
-            AI adapted
-          </span>
-          <span className="text-[9px] text-muted-foreground">{client.adaptedAt}</span>
-        </div>
-        <p className="mt-2 text-[10px] text-muted-foreground">{adaptation}</p>
-      </div>
-      <div className="mt-3 flex items-center justify-between text-[10px]">
-        <span className="truncate pr-2 text-muted-foreground">{client.plan}</span>
-        <span className="shrink-0">{client.status}</span>
-      </div>
-    </article>
-  );
+function Empty({ text }: { text: string }) {
+  return <p className="p-6 text-center text-xs leading-6 text-muted-foreground">{text}</p>;
 }
-
-function BriefItem({ name, text }: { name: string; text: string }) {
-  return (
-    <div className="grid grid-cols-[28px_minmax(0,1fr)] gap-3">
-      <span className="grid size-7 place-items-center rounded-full border border-primary-foreground/20 text-[9px] font-bold">
-        {name.slice(0, 1)}
-      </span>
-      <p className="text-[11px] leading-5 opacity-80">
-        <strong className="font-bold">{name} · </strong>
-        {text}
-      </p>
-    </div>
-  );
+function initials(name: string) {
+  return name
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 }
-
-function WorkoutBuilder({
-  open,
-  onOpenChange,
-  onSave,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSave: (plan: AssignedPlan) => void;
-}) {
-  const [name, setName] = useState("Travel Strength · Full Body");
-  const [clientId, setClientId] = useState("alex");
-  const [error, setError] = useState("");
-  const [items, setItems] = useState<PlanExercise[]>([
-    {
-      id: "exercise-1",
-      name: "Goblet Squat",
-      sets: 3,
-      reps: "10 reps",
-      rest: "60s",
-      youtubeUrl: "https://www.youtube.com/watch?v=MeIiIdhvXT4",
+async function copyInvite(token: string) {
+  try {
+    await navigator.clipboard.writeText(`${window.location.origin}/auth?invite=${token}`);
+    toast.success("Invite link copied");
+  } catch {
+    toast.error("Could not copy the link. Select and copy the invitation below.");
+  }
+}
+function useSave<T>(fn: T) {
+  const qc = useQueryClient();
+  return {
+    qc,
+    success: () => {
+      void qc.invalidateQueries({ queryKey: ["coaching"] });
+      void qc.invalidateQueries({ queryKey: ["workspace"] });
     },
-  ]);
-
-  function updateItem(id: string, field: keyof Omit<PlanExercise, "id">, value: string | number) {
-    setItems((current) =>
-      current.map((item) => (item.id === id ? { ...item, [field]: value } : item)),
-    );
-  }
-
-  function addExercise() {
-    setItems((current) => [
-      ...current,
-      {
-        id: `exercise-${Date.now()}`,
-        name: "",
-        sets: 3,
-        reps: "10 reps",
-        rest: "60s",
-        youtubeUrl: "",
-      },
-    ]);
-  }
-
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const selectedClient = clients.find((client) => client.id === clientId);
-    if (!name.trim() || !selectedClient) {
-      setError("Add a plan name and choose a client.");
-      return;
-    }
-    if (items.some((item) => !item.name.trim() || !item.youtubeUrl.trim())) {
-      setError("Every exercise needs a name and a YouTube URL.");
-      return;
-    }
-    const invalidUrl = items.some((item) => {
-      try {
-        const url = new URL(item.youtubeUrl);
-        return (
-          url.protocol !== "https:" ||
-          (!url.hostname.includes("youtube.com") && url.hostname !== "youtu.be")
-        );
-      } catch {
-        return true;
-      }
-    });
-    if (invalidUrl) {
-      setError("Use a full https:// YouTube or youtu.be link for each exercise.");
-      return;
-    }
-    onSave({
-      id: `plan-${Date.now()}`,
-      name: name.trim(),
-      client: selectedClient.name,
-      exercises: items.length,
-      created: "Assigned just now",
-      items,
-    });
-    toast.success("Workout plan assigned", {
-      description: `${name} is now assigned to ${selectedClient.name}.`,
-    });
-    setError("");
-  }
-
+    fn,
+  };
+}
+function Frame({
+  title,
+  description,
+  onClose,
+  children,
+}: {
+  title: string;
+  description: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] max-w-3xl gap-0 overflow-y-auto rounded-2xl border-border bg-card p-5 sm:p-7">
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto rounded-2xl border-border bg-card p-5 sm:p-7">
         <DialogHeader className="pr-8 text-left">
-          <div className="mb-3 grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
-            <Dumbbell className="size-5" />
-          </div>
-          <DialogTitle className="text-2xl tracking-[-0.04em]">Build a workout plan</DialogTitle>
-          <DialogDescription className="mt-2">
-            Create the session, link clear video demos, and assign it to a client.
-          </DialogDescription>
+          <DialogTitle className="text-2xl tracking-tight">{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="mt-6">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="plan-name" className="mb-2 block text-xs font-semibold">
-                Plan name
-              </label>
-              <Input
-                id="plan-name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                className="h-11 rounded-xl border-border bg-background/50"
-              />
-            </div>
-            <div>
-              <label htmlFor="assign-client" className="mb-2 block text-xs font-semibold">
-                Assign to
-              </label>
-              <Select value={clientId} onValueChange={setClientId}>
-                <SelectTrigger
-                  id="assign-client"
-                  className="h-11 rounded-xl border-border bg-background/50"
-                >
-                  <SelectValue placeholder="Choose a client" />
-                </SelectTrigger>
-                <SelectContent className="rounded-xl border-border bg-popover">
-                  {clients.map((client) => (
-                    <SelectItem key={client.id} value={client.id} className="rounded-lg">
-                      {client.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="mt-6 flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-semibold">Exercises</h3>
-              <p className="mt-1 text-[10px] text-muted-foreground tabular-nums">
-                {items.length} in this plan
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={addExercise}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 text-[11px] font-semibold text-primary"
-            >
-              <Plus className="size-3.5" />
-              Add exercise
-            </button>
-          </div>
-
-          <div className="mt-4 space-y-4">
-            {items.map((item, index) => (
-              <fieldset
-                key={item.id}
-                className="rounded-2xl border border-border bg-background/35 p-4"
-              >
-                <div className="mb-4 flex items-center justify-between">
-                  <legend className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary tabular-nums">
-                    Exercise {String(index + 1).padStart(2, "0")}
-                  </legend>
-                  <button
-                    type="button"
-                    aria-label={`Remove exercise ${index + 1}`}
-                    disabled={items.length === 1}
-                    onClick={() =>
-                      setItems((current) => current.filter((exercise) => exercise.id !== item.id))
-                    }
-                    className="grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-25"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor={`${item.id}-name`}
-                      className="mb-1.5 block text-[10px] font-medium text-muted-foreground"
-                    >
-                      Exercise name
-                    </label>
-                    <Input
-                      id={`${item.id}-name`}
-                      value={item.name}
-                      onChange={(event) => updateItem(item.id, "name", event.target.value)}
-                      placeholder="e.g. Bulgarian Split Squat"
-                      className="h-10 rounded-xl border-border bg-card"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor={`${item.id}-sets`}
-                      className="mb-1.5 block text-[10px] font-medium text-muted-foreground"
-                    >
-                      Sets
-                    </label>
-                    <Input
-                      id={`${item.id}-sets`}
-                      type="number"
-                      min={1}
-                      max={10}
-                      value={item.sets}
-                      onChange={(event) => updateItem(item.id, "sets", Number(event.target.value))}
-                      className="h-10 rounded-xl border-border bg-card tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor={`${item.id}-reps`}
-                      className="mb-1.5 block text-[10px] font-medium text-muted-foreground"
-                    >
-                      Reps
-                    </label>
-                    <Input
-                      id={`${item.id}-reps`}
-                      value={item.reps}
-                      onChange={(event) => updateItem(item.id, "reps", event.target.value)}
-                      className="h-10 rounded-xl border-border bg-card"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor={`${item.id}-rest`}
-                      className="mb-1.5 block text-[10px] font-medium text-muted-foreground"
-                    >
-                      Rest
-                    </label>
-                    <Input
-                      id={`${item.id}-rest`}
-                      value={item.rest}
-                      onChange={(event) => updateItem(item.id, "rest", event.target.value)}
-                      className="h-10 rounded-xl border-border bg-card"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor={`${item.id}-youtube`}
-                      className="mb-1.5 block text-[10px] font-medium text-muted-foreground"
-                    >
-                      YouTube demonstration URL
-                    </label>
-                    <div className="relative">
-                      <Link2 className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                      <Input
-                        id={`${item.id}-youtube`}
-                        type="url"
-                        value={item.youtubeUrl}
-                        onChange={(event) => updateItem(item.id, "youtubeUrl", event.target.value)}
-                        placeholder="https://www.youtube.com/watch?v=…"
-                        className="h-10 rounded-xl border-border bg-card pl-9 text-xs"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </fieldset>
-            ))}
-          </div>
-
-          {error ? (
-            <p
-              role="alert"
-              className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
-            >
-              {error}
-            </p>
-          ) : null}
-          <div className="mt-6 flex flex-col-reverse gap-2 border-t border-border pt-5 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={() => onOpenChange(false)}
-              className="h-11 rounded-xl border border-border px-5 text-sm font-medium text-muted-foreground"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground"
-            >
-              <Check className="size-4" />
-              Save & assign plan
-            </button>
-          </div>
-        </form>
+        {children}
       </DialogContent>
     </Dialog>
+  );
+}
+function ErrorText({ error }: { error: Error | null }) {
+  return error ? (
+    <p role="alert" className="mt-4 text-xs leading-5 text-destructive">
+      {error.message}
+    </p>
+  ) : null;
+}
+function InviteDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [email, setEmail] = useState("");
+  const save = useServerFn(createInvite);
+  const { success } = useSave(save);
+  const m = useMutation({ mutationFn: save, onSuccess: success });
+  if (!open) return null;
+  return (
+    <Frame
+      title="Invite a client"
+      description="Create a private link. Optionally limit it to a client’s email. Invitations expire after 14 days."
+      onClose={onClose}
+    >
+      <form
+        className="mt-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          m.mutate({ data: { email } });
+        }}
+      >
+        <label htmlFor="invite-email" className="mb-2 block text-xs">
+          Client email (optional)
+        </label>
+        <Input
+          id="invite-email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className={inputClass}
+        />
+        <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
+          Share the link yourself. Creating it does not send an email.
+        </p>
+        <ErrorText error={m.error} />
+        <Button type="submit" disabled={m.isPending} className="mt-5 h-11 w-full rounded-xl">
+          Create invitation
+        </Button>
+      </form>
+      {m.data && (
+        <div className="mt-4 space-y-3">
+          <Input
+            aria-label="Client invitation link"
+            readOnly
+            value={`${typeof window !== "undefined" ? window.location.origin : ""}/auth?invite=${m.data.token}`}
+            className="text-xs"
+          />
+          <Button variant="outline" onClick={() => copyInvite(m.data.token)} className="w-full">
+            <Copy className="size-4" />
+            Copy invite link
+          </Button>
+        </div>
+      )}
+    </Frame>
+  );
+}
+function ExerciseDialog({
+  exercise,
+  userId,
+  onClose,
+}: {
+  exercise: LibraryExercise | null;
+  userId: string;
+  onClose: () => void;
+}) {
+  const [values, setValues] = useState({
+    name: exercise?.name ?? "",
+    movement_pattern: exercise?.movement_pattern ?? "Squat",
+    muscle_group: exercise?.muscle_group ?? "",
+    default_sets: exercise?.default_sets ?? 3,
+    default_reps: exercise?.default_reps ?? "10 reps",
+    rest_seconds: exercise?.rest_seconds ?? 60,
+    coaching_cue: exercise?.coaching_cue ?? "",
+    youtube_url: exercise?.youtube_url ?? "",
+  });
+  const [error, setError] = useState("");
+  const save = useServerFn(saveExercise);
+  const { success } = useSave(save);
+  const m = useMutation({
+    mutationFn: save,
+    onSuccess: () => {
+      success();
+      toast.success("Exercise saved");
+      onClose();
+    },
+  });
+  return (
+    <Frame
+      title={exercise ? "Edit exercise" : "Create exercise"}
+      description="Clear movement cues and video demonstrations for your private library."
+      onClose={onClose}
+    >
+      <form
+        className="mt-5 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const result = exerciseSchema.safeParse({
+            ...values,
+            ...(exercise?.coach_id === userId ? { id: exercise.id } : {}),
+          });
+          if (!result.success) {
+            setError(result.error.issues[0]?.message ?? "Check exercise details.");
+            return;
+          }
+          setError("");
+          m.mutate({ data: result.data });
+        }}
+      >
+        <div>
+          <label htmlFor="exercise-name" className="mb-2 block text-xs">
+            Exercise name
+          </label>
+          <Input
+            id="exercise-name"
+            value={values.name}
+            onChange={(e) => setValues({ ...values, name: e.target.value })}
+            required
+            className={inputClass}
+          />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="movement-pattern" className="mb-2 block text-xs">
+              Movement pattern
+            </label>
+            <Select
+              value={values.movement_pattern}
+              onValueChange={(v) =>
+                setValues({ ...values, movement_pattern: v as typeof values.movement_pattern })
+              }
+            >
+              <SelectTrigger id="movement-pattern" className={inputClass}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {movementPatterns.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {p}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <label htmlFor="muscle-group" className="mb-2 block text-xs">
+              Muscle group
+            </label>
+            <Input
+              id="muscle-group"
+              value={values.muscle_group}
+              onChange={(e) => setValues({ ...values, muscle_group: e.target.value })}
+              required
+              className={inputClass}
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <div>
+            <label htmlFor="default-sets" className="mb-2 block text-xs">
+              Sets
+            </label>
+            <Input
+              id="default-sets"
+              type="number"
+              min={1}
+              max={12}
+              value={values.default_sets}
+              onChange={(e) => setValues({ ...values, default_sets: Number(e.target.value) })}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label htmlFor="default-reps" className="mb-2 block text-xs">
+              Reps
+            </label>
+            <Input
+              id="default-reps"
+              value={values.default_reps}
+              onChange={(e) => setValues({ ...values, default_reps: e.target.value })}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label htmlFor="default-rest" className="mb-2 block text-xs">
+              Rest (s)
+            </label>
+            <Input
+              id="default-rest"
+              type="number"
+              min={0}
+              max={900}
+              value={values.rest_seconds}
+              onChange={(e) => setValues({ ...values, rest_seconds: Number(e.target.value) })}
+              className={inputClass}
+            />
+          </div>
+        </div>
+        <div>
+          <label htmlFor="coaching-cue" className="mb-2 block text-xs">
+            Coaching cue
+          </label>
+          <Textarea
+            id="coaching-cue"
+            value={values.coaching_cue}
+            onChange={(e) => setValues({ ...values, coaching_cue: e.target.value })}
+          />
+        </div>
+        <div>
+          <label htmlFor="youtube-url" className="mb-2 block text-xs">
+            YouTube URL
+          </label>
+          <Input
+            id="youtube-url"
+            type="url"
+            required
+            value={values.youtube_url}
+            onChange={(e) => setValues({ ...values, youtube_url: e.target.value })}
+            className={inputClass}
+          />
+        </div>
+        {error && (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
+        <ErrorText error={m.error} />
+        <Button disabled={m.isPending} type="submit" className="h-11 w-full rounded-xl">
+          Save exercise
+        </Button>
+      </form>
+    </Frame>
+  );
+}
+function ClientSelect({
+  clients,
+  value,
+  onChange,
+}: {
+  clients: CoachingProfile[];
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger id="assign-client" className={inputClass}>
+        <SelectValue placeholder="Choose a client" />
+      </SelectTrigger>
+      <SelectContent>
+        {clients.map((c) => (
+          <SelectItem key={c.id} value={c.id}>
+            {c.full_name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+function WorkoutBuilder({
+  open,
+  onClose,
+  clients,
+  exercises,
+}: {
+  open: boolean;
+  onClose: () => void;
+  clients: CoachingProfile[];
+  exercises: LibraryExercise[];
+}) {
+  const [name, setName] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [date, setDate] = useState(localDate);
+  const [minutes, setMinutes] = useState(45);
+  const [description, setDescription] = useState("");
+  const [items, setItems] = useState<
+    { exercise_id: string; sets: number; reps: string; rest_seconds: number; position: number }[]
+  >([]);
+  const save = useServerFn(savePlan);
+  const { success } = useSave(save);
+  const m = useMutation({
+    mutationFn: save,
+    onSuccess: () => {
+      success();
+      toast.success("Workout plan assigned");
+      onClose();
+      setItems([]);
+      setName("");
+    },
+  });
+  if (!open) return null;
+  return (
+    <Frame
+      title="Build a workout plan"
+      description="Choose library exercises and assign a named session to a client for a specific date."
+      onClose={onClose}
+    >
+      <form
+        className="mt-5 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          m.mutate({
+            data: {
+              name,
+              description,
+              estimated_minutes: minutes,
+              client_id: clientId,
+              assigned_date: date,
+              items: items.map((i, position) => ({ ...i, position })),
+            },
+          });
+        }}
+      >
+        <div>
+          <label htmlFor="plan-name" className="mb-2 block text-xs">
+            Plan name
+          </label>
+          <Input
+            id="plan-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            className={inputClass}
+          />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="assign-client" className="mb-2 block text-xs">
+              Assign to
+            </label>
+            <ClientSelect clients={clients} value={clientId} onChange={setClientId} />
+          </div>
+          <div>
+            <label htmlFor="assignment-date" className="mb-2 block text-xs">
+              Assignment date
+            </label>
+            <Input
+              id="assignment-date"
+              type="date"
+              required
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+        </div>
+        <div>
+          <label htmlFor="plan-duration" className="mb-2 block text-xs">
+            Estimated minutes
+          </label>
+          <Input
+            id="plan-duration"
+            type="number"
+            min={5}
+            max={240}
+            value={minutes}
+            onChange={(e) => setMinutes(Number(e.target.value))}
+            className={inputClass}
+          />
+        </div>
+        <div>
+          <label htmlFor="plan-notes" className="mb-2 block text-xs">
+            Coach notes
+          </label>
+          <Textarea
+            id="plan-notes"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </div>
+        <div>
+          <label htmlFor="library-select" className="mb-2 block text-xs">
+            Add exercise from library
+          </label>
+          <Select
+            value=""
+            onValueChange={(id) => {
+              const ex = exercises.find((e) => e.id === id);
+              if (ex)
+                setItems([
+                  ...items,
+                  {
+                    exercise_id: id,
+                    sets: ex.default_sets,
+                    reps: ex.default_reps,
+                    rest_seconds: ex.rest_seconds,
+                    position: items.length,
+                  },
+                ]);
+            }}
+          >
+            <SelectTrigger id="library-select" className={inputClass}>
+              <SelectValue placeholder="Choose an exercise" />
+            </SelectTrigger>
+            <SelectContent>
+              {exercises.map((e) => (
+                <SelectItem key={e.id} value={e.id}>
+                  {e.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-3">
+          {items.map((item, index) => (
+            <fieldset key={index} className="rounded-2xl border border-border bg-background/35 p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <legend className="text-xs font-semibold">
+                  {exercises.find((e) => e.id === item.exercise_id)?.name}
+                </legend>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove exercise ${index + 1}`}
+                  onClick={() => setItems(items.filter((_, i) => i !== index))}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                {(["sets", "reps", "rest_seconds"] as const).map((field) => (
+                  <div key={field}>
+                    <label htmlFor={`plan-${index}-${field}`} className="mb-2 block text-[10px]">
+                      {field === "rest_seconds" ? "Rest (s)" : field === "sets" ? "Sets" : "Reps"}
+                    </label>
+                    <Input
+                      id={`plan-${index}-${field}`}
+                      type={field === "reps" ? "text" : "number"}
+                      value={item[field]}
+                      onChange={(e) =>
+                        setItems(
+                          items.map((v, i) =>
+                            i === index
+                              ? {
+                                  ...v,
+                                  [field]:
+                                    field === "reps" ? e.target.value : Number(e.target.value),
+                                }
+                              : v,
+                          ),
+                        )
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+        </div>
+        {!clients.length && (
+          <p className="text-xs text-muted-foreground">
+            Invite a client before assigning their workout.
+          </p>
+        )}
+        <ErrorText error={m.error} />
+        <Button
+          type="submit"
+          disabled={m.isPending || !items.length || !clientId}
+          className="h-11 w-full rounded-xl"
+        >
+          <Check className="size-4" />
+          Save & assign plan
+        </Button>
+      </form>
+    </Frame>
+  );
+}
+function AssignDialog({
+  workoutId,
+  clients,
+  onClose,
+}: {
+  workoutId: string;
+  clients: CoachingProfile[];
+  onClose: () => void;
+}) {
+  const [clientId, setClientId] = useState("");
+  const [date, setDate] = useState(localDate);
+  const save = useServerFn(assignWorkout);
+  const { success } = useSave(save);
+  const m = useMutation({
+    mutationFn: save,
+    onSuccess: () => {
+      success();
+      toast.success("Workout assigned");
+      onClose();
+    },
+  });
+  return (
+    <Frame
+      title="Assign workout"
+      description="Schedule this workout for a linked client."
+      onClose={onClose}
+    >
+      <form
+        className="mt-5 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          m.mutate({ data: { workoutId, clientId, date } });
+        }}
+      >
+        <label htmlFor="assign-client" className="block text-xs">
+          Assign to
+        </label>
+        <ClientSelect clients={clients} value={clientId} onChange={setClientId} />
+        <label htmlFor="reassign-date" className="block text-xs">
+          Assignment date
+        </label>
+        <Input
+          id="reassign-date"
+          type="date"
+          value={date}
+          required
+          onChange={(e) => setDate(e.target.value)}
+        />
+        <ErrorText error={m.error} />
+        <Button type="submit" disabled={m.isPending || !clientId} className="w-full">
+          Assign workout
+        </Button>
+      </form>
+    </Frame>
   );
 }

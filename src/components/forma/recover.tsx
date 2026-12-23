@@ -20,7 +20,13 @@ function segmentPath(index: number) {
   return `M 200 200 L ${start.x} ${start.y} A 184 184 0 0 1 ${end.x} ${end.y} Z`;
 }
 
-export function Recover({ onComplete }: { onComplete: (session: RecoverySession) => void }) {
+export function Recover({
+  onComplete,
+  readOnly = false,
+}: {
+  onComplete: (session: RecoverySession) => Promise<void>;
+  readOnly?: boolean;
+}) {
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [selected, setSelected] = useState<RecoverySession | null>(null);
@@ -71,11 +77,15 @@ export function Recover({ onComplete }: { onComplete: (session: RecoverySession)
     }, WHEEL_DURATION);
   }
 
-  function completeRecovery() {
-    if (!selected || completed) return;
-    setCompleted(true);
-    setTimerRunning(false);
-    onComplete(selected);
+  async function completeRecovery() {
+    if (!selected || completed || readOnly) return;
+    try {
+      await onComplete(selected);
+      setCompleted(true);
+      setTimerRunning(false);
+    } catch {
+      /* The parent displays the save error. */
+    }
   }
 
   return (
@@ -282,7 +292,7 @@ export function Recover({ onComplete }: { onComplete: (session: RecoverySession)
               <button
                 type="button"
                 onClick={completeRecovery}
-                disabled={completed}
+                disabled={completed || readOnly}
                 className={cn(
                   "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold transition-colors",
                   completed

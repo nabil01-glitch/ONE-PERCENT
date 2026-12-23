@@ -517,6 +517,16 @@ export type Database = {
       }
     }
     Views: {
+      client_activity_days: {
+        Row: {
+          activity_date: string | null
+          client_id: string | null
+          duration_seconds: number | null
+          sessions: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       coach_client_stats: {
         Row: {
           ai_adaptations: number | null
@@ -526,6 +536,20 @@ export type Database = {
           weekly_completions: number | null
         }
         ComputedFields: never
+        Insert: {
+          ai_adaptations?: never
+          client_id?: string | null
+          coach_id?: string | null
+          weekly_assignments?: never
+          weekly_completions?: never
+        }
+        Update: {
+          ai_adaptations?: never
+          client_id?: string | null
+          coach_id?: string | null
+          weekly_assignments?: never
+          weekly_completions?: never
+        }
         Relationships: [
           {
             foreignKeyName: "client_coaches_client_id_fkey"
@@ -570,6 +594,10 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      save_client_adaptation: {
+        Args: { p_assignment_id: string; p_notes: string }
+        Returns: string
       }
     }
     Enums: {

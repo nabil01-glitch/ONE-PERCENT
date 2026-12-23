@@ -26,7 +26,6 @@ import { ProgressRing, SectionHeading } from "@/components/forma/primitives";
 import { cn } from "@/lib/utils";
 import {
   countCompletedSets,
-  exercises,
   formatTimer,
   heroWorkoutImage,
   type Adaptation,
@@ -40,7 +39,19 @@ type ClientTodayProps = {
   onToggleSet: (exerciseId: string, setNumber: number) => void;
   onAdapt: (adaptation: Adaptation) => void;
   onOpenVideo: (exercise: Exercise) => void;
-  onCompleteWorkout: () => void;
+  onCompleteWorkout: (elapsed: number) => Promise<void>;
+  exercises: Exercise[];
+  clientName: string;
+  workoutName: string;
+  coachNote: string;
+  coachName: string;
+  streak: number;
+  weeklyCompleted: number;
+  weeklyAssigned: number;
+  readOnly: boolean;
+  saving: boolean;
+  onLogSet: (exerciseId: string, setNumber: number, reps: number, weight: number) => Promise<void>;
+  setValues: Record<string, { reps: number; weight: number }>;
   onOpenRecovery: () => void;
 };
 
@@ -53,21 +64,37 @@ export function ClientToday({
   onOpenVideo,
   onCompleteWorkout,
   onOpenRecovery,
+  exercises,
+  clientName,
+  workoutName,
+  coachNote,
+  coachName,
+  streak,
+  weeklyCompleted,
+  weeklyAssigned,
+  readOnly,
+  saving,
+  onLogSet,
+  setValues,
 }: ClientTodayProps) {
   const [adaptOpen, setAdaptOpen] = useState(false);
+  const [editingSet, setEditingSet] = useState<{ exercise: Exercise; number: number } | null>(null);
+  const [loggedReps, setLoggedReps] = useState(10);
+  const [loggedWeight, setLoggedWeight] = useState(0);
+  const [logError, setLogError] = useState("");
   const [workoutActive, setWorkoutActive] = useState(false);
   const [paused, setPaused] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const visibleExercises = useMemo(
     () => exercises.slice(0, duration === 15 ? 2 : duration === 30 ? 3 : 4),
-    [duration],
+    [duration, exercises],
   );
   const totalSets = visibleExercises.reduce((total, exercise) => total + exercise.sets, 0);
   const completedVisible = visibleExercises.reduce(
     (total, exercise) => total + (completedSets[exercise.id] ?? []).length,
     0,
   );
-  const workoutProgress = Math.round((completedVisible / totalSets) * 100);
+  const workoutProgress = totalSets ? Math.round((completedVisible / totalSets) * 100) : 0;
 
   useEffect(() => {
     if (!workoutActive || paused) return;
@@ -86,8 +113,12 @@ export function ClientToday({
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function finishWorkout() {
-    onCompleteWorkout();
+  async function finishWorkout() {
+    try {
+      await onCompleteWorkout(elapsed);
+    } catch {
+      return;
+    }
     setWorkoutActive(false);
     setPaused(false);
     setElapsed(0);
@@ -98,14 +129,20 @@ export function ClientToday({
       <section className="mb-7 flex items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-            Wednesday, 23 December
+            {new Date().toLocaleDateString("en-GB", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+            })}
           </p>
           <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.045em] sm:text-4xl">
-            Good evening, Alex<span className="text-primary">.</span>
+            Welcome, {clientName.split(" ")[0]}
+            <span className="text-primary">.</span>
           </h1>
           <button
             type="button"
             onClick={() => setAdaptOpen(true)}
+            disabled={readOnly || !exercises.length}
             className="mt-4 inline-flex h-9 items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-4 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
           >
             <Sparkles className="size-3.5" aria-hidden="true" />
@@ -114,17 +151,30 @@ export function ClientToday({
           </button>
         </div>
         <div className="flex flex-col items-center gap-2">
-          <ProgressRing value={86} size={86} label="86 percent readiness">
+          <ProgressRing
+            value={
+              weeklyAssigned
+                ? Math.min(100, Math.round((weeklyCompleted / weeklyAssigned) * 100))
+                : 0
+            }
+            size={86}
+            label="Weekly consistency"
+          >
             <div className="text-center">
-              <div className="text-xl font-semibold tabular-nums">86</div>
+              <div className="text-xl font-semibold tabular-nums">
+                {weeklyAssigned
+                  ? Math.min(100, Math.round((weeklyCompleted / weeklyAssigned) * 100))
+                  : 0}
+                %
+              </div>
               <div className="text-[8px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                Ready
+                Consistency
               </div>
             </div>
           </ProgressRing>
           <div className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
             <Flame className="size-3 text-primary" aria-hidden="true" />
-            <span className="tabular-nums">6 day streak</span>
+            <span className="tabular-nums">{streak} day streak</span>
           </div>
         </div>
       </section>
@@ -148,9 +198,11 @@ export function ClientToday({
               </span>
             </div>
             <div className="relative flex min-h-[370px] max-w-md flex-col justify-end p-5 sm:min-h-[400px] sm:p-7">
-              <p className="mb-2 text-xs font-medium text-primary">TRAVEL STRENGTH · WEEK 4</p>
+              <p className="mb-2 text-xs font-medium text-primary">
+                {exercises.length ? "YOUR ASSIGNED WORKOUT" : "YOUR NEXT CHAPTER"}
+              </p>
               <h2 className="text-3xl font-semibold leading-[1.04] tracking-[-0.05em] sm:text-[40px]">
-                Strength, wherever you are.
+                {workoutName}
               </h2>
               <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
                 <span className="flex items-center gap-1.5">
@@ -194,7 +246,7 @@ export function ClientToday({
                     <button
                       type="button"
                       onClick={finishWorkout}
-                      disabled={completedVisible === 0}
+                      disabled={completedVisible === 0 || saving || readOnly}
                       className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
                     >
                       <Square className="size-3.5" />
@@ -206,11 +258,12 @@ export function ClientToday({
                 <button
                   type="button"
                   onClick={startWorkout}
+                  disabled={!exercises.length || readOnly}
                   className="group mt-6 inline-flex h-13 w-full items-center justify-between rounded-2xl bg-primary px-5 text-sm font-bold text-primary-foreground transition-transform hover:-translate-y-0.5 sm:w-64"
                 >
                   <span className="flex items-center gap-2">
                     <Play className="size-4 fill-current" />
-                    Start workout
+                    {exercises.length ? "Start workout" : "No workout assigned"}
                   </span>
                   <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
                 </button>
@@ -301,7 +354,20 @@ export function ClientToday({
                                 type="button"
                                 aria-label={`${isComplete ? "Unmark" : "Mark"} ${exercise.name} set ${setNumber} ${isComplete ? "incomplete" : "complete"}`}
                                 aria-pressed={isComplete}
-                                onClick={() => onToggleSet(exercise.id, setNumber)}
+                                disabled={readOnly || saving}
+                                onClick={() => {
+                                  if (isComplete) {
+                                    onToggleSet(exercise.id, setNumber);
+                                    return;
+                                  }
+                                  const previous = setValues[`${exercise.id}-${setNumber}`];
+                                  setLoggedReps(
+                                    previous?.reps ?? (Number.parseInt(exercise.reps) || 10),
+                                  );
+                                  setLoggedWeight(previous?.weight ?? 0);
+                                  setLogError("");
+                                  setEditingSet({ exercise, number: setNumber });
+                                }}
                                 className={cn(
                                   "grid size-7 place-items-center rounded-lg border text-[10px] font-semibold tabular-nums transition-all",
                                   isComplete
@@ -341,10 +407,15 @@ export function ClientToday({
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                   Weekly rhythm
                 </p>
-                <h3 className="mt-2 text-lg font-semibold tracking-tight">4 of 5 sessions</h3>
+                <h3 className="mt-2 text-lg font-semibold tracking-tight">
+                  {weeklyCompleted} of {weeklyAssigned} sessions
+                </h3>
               </div>
               <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-semibold text-primary tabular-nums">
-                80%
+                {weeklyAssigned
+                  ? Math.min(100, Math.round((weeklyCompleted / weeklyAssigned) * 100))
+                  : 0}
+                %
               </span>
             </div>
             <div className="mt-6 flex h-20 items-end justify-between gap-2">
@@ -401,19 +472,97 @@ export function ClientToday({
               Coach note
             </div>
             <p className="mt-3 text-xs leading-6 text-muted-foreground">
-              “Keep the last two reps smooth today. Your recent travel volume is high, so leave one
-              rep in reserve.”
+              {coachNote || "Your coach’s notes for this session will appear here."}
             </p>
             <div className="mt-4 flex items-center gap-2">
               <div className="grid size-7 place-items-center rounded-full bg-secondary text-[9px] font-bold">
-                NB
+                {coachName
+                  .split(" ")
+                  .map((n) => n[0])
+                  .join("")
+                  .slice(0, 2)}
               </div>
-              <span className="text-[10px] font-medium">Nabil · Your coach</span>
+              <span className="text-[10px] font-medium">{coachName} · Your coach</span>
             </div>
           </section>
         </aside>
       </div>
 
+      {editingSet ? (
+        <Dialog open onOpenChange={(open) => !open && setEditingSet(null)}>
+          <DialogContent className="max-w-sm rounded-2xl border-border bg-card p-6">
+            <DialogHeader className="text-left">
+              <DialogTitle>Log set {editingSet.number}</DialogTitle>
+              <DialogDescription>
+                {editingSet.exercise.name} · Record your actual reps and weight.
+              </DialogDescription>
+            </DialogHeader>
+            <form
+              className="space-y-4"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                try {
+                  await onLogSet(
+                    editingSet.exercise.id,
+                    editingSet.number,
+                    loggedReps,
+                    loggedWeight,
+                  );
+                  setEditingSet(null);
+                } catch (error) {
+                  setLogError(
+                    error instanceof Error ? error.message : "Your set could not be saved.",
+                  );
+                }
+              }}
+            >
+              <div>
+                <label htmlFor="set-reps" className="mb-2 block text-xs">
+                  Reps completed
+                </label>
+                <input
+                  id="set-reps"
+                  type="number"
+                  min={0}
+                  max={1000}
+                  required
+                  value={loggedReps}
+                  onChange={(e) => setLoggedReps(Number(e.target.value))}
+                  className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm tabular-nums"
+                />
+              </div>
+              <div>
+                <label htmlFor="set-weight" className="mb-2 block text-xs">
+                  Weight (kg)
+                </label>
+                <input
+                  id="set-weight"
+                  type="number"
+                  min={0}
+                  max={999999}
+                  step="0.25"
+                  required
+                  value={loggedWeight}
+                  onChange={(e) => setLoggedWeight(Number(e.target.value))}
+                  className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm tabular-nums"
+                />
+              </div>
+              {logError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {logError}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={saving}
+                className="h-11 w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground disabled:opacity-50"
+              >
+                Save completed set
+              </button>
+            </form>
+          </DialogContent>
+        </Dialog>
+      ) : null}
       <AdaptWorkoutSheet
         open={adaptOpen}
         onOpenChange={setAdaptOpen}

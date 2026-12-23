@@ -3,17 +3,40 @@ import { ProgressRing, SectionHeading } from "@/components/forma/primitives";
 import type { ActivityLog } from "@/lib/forma-data";
 import { cn } from "@/lib/utils";
 
-const week = [
-  { day: "M", date: 21, done: true },
-  { day: "T", date: 22, done: true },
-  { day: "W", date: 23, done: true, today: true },
-  { day: "T", date: 24, done: false },
-  { day: "F", date: 25, done: false },
-  { day: "S", date: 26, done: false },
-  { day: "S", date: 27, done: false },
-];
-
-export function Profile({ logs }: { logs: ActivityLog[] }) {
+export function Profile({
+  logs,
+  name,
+  streak,
+  weeklyCompleted,
+  weeklyAssigned,
+  trainingSeconds,
+  activityDates,
+}: {
+  logs: ActivityLog[];
+  name: string;
+  streak: number;
+  weeklyCompleted: number;
+  weeklyAssigned: number;
+  trainingSeconds: number;
+  activityDates: string[];
+}) {
+  const today = new Date();
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  const week = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(monday);
+    date.setDate(monday.getDate() + index);
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    return {
+      day: date.toLocaleDateString("en", { weekday: "narrow" }),
+      date: date.getDate(),
+      done: activityDates.includes(key),
+      today: date.toDateString() === today.toDateString(),
+    };
+  });
+  const consistency = weeklyAssigned
+    ? Math.min(100, Math.round((weeklyCompleted / weeklyAssigned) * 100))
+    : 0;
   return (
     <div className="mx-auto w-full max-w-5xl px-4 pb-[calc(9rem_+_env(safe-area-inset-bottom))] pt-7 sm:px-6 lg:px-8">
       <section className="flex items-center justify-between gap-4">
@@ -26,7 +49,11 @@ export function Profile({ logs }: { logs: ActivityLog[] }) {
           </h1>
         </div>
         <div className="relative grid size-14 shrink-0 place-items-center rounded-2xl border border-primary/25 bg-primary/10 text-sm font-bold text-primary">
-          AM
+          {name
+            .split(" ")
+            .map((n) => n[0])
+            .join("")
+            .slice(0, 2)}
           <span className="absolute -bottom-1 -right-1 grid size-5 place-items-center rounded-full border-2 border-background bg-primary text-primary-foreground">
             <Check className="size-2.5" strokeWidth={3} />
           </span>
@@ -34,21 +61,36 @@ export function Profile({ logs }: { logs: ActivityLog[] }) {
       </section>
 
       <section className="mt-7 grid grid-cols-3 gap-2.5 sm:gap-4">
-        <MetricCard icon={Dumbbell} value="18" label="Sessions" detail="This month" />
-        <MetricCard icon={Flame} value="6" label="Day streak" detail="Personal best" />
-        <MetricCard icon={TrendingUp} value="4.8h" label="Training" detail="+12% vs Nov" />
+        <MetricCard
+          icon={Dumbbell}
+          value={String(logs.length)}
+          label="Sessions"
+          detail="Recent history"
+        />
+        <MetricCard
+          icon={Flame}
+          value={String(streak)}
+          label="Day streak"
+          detail="Current consistency"
+        />
+        <MetricCard
+          icon={TrendingUp}
+          value={`${(trainingSeconds / 3600).toFixed(1)}h`}
+          label="Training"
+          detail="Logged training"
+        />
       </section>
 
       <div className="mt-6 grid items-start gap-5 md:grid-cols-[minmax(0,1.35fr)_minmax(260px,0.65fr)]">
         <div className="space-y-5">
           <section className="card-sheen rounded-2xl border border-border p-5 sm:p-6">
             <SectionHeading
-              eyebrow="December 2026"
+              eyebrow={today.toLocaleDateString("en", { month: "long", year: "numeric" })}
               title="Your week"
               action={
                 <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                   <CalendarDays className="size-3.5" />
-                  Week 52
+                  This week
                 </span>
               }
             />
@@ -91,8 +133,8 @@ export function Profile({ logs }: { logs: ActivityLog[] }) {
             <div className="mt-5 flex items-center gap-2 rounded-xl bg-primary/5 p-3 text-[11px] text-muted-foreground">
               <Flame className="size-3.5 shrink-0 text-primary" />
               <span>
-                <strong className="font-semibold text-foreground">6 days consistent.</strong> One
-                more session matches your best week.
+                <strong className="font-semibold text-foreground">{streak} days consistent.</strong>{" "}
+                Every logged session adds to your momentum.
               </span>
             </div>
           </section>
@@ -108,6 +150,11 @@ export function Profile({ logs }: { logs: ActivityLog[] }) {
               }
             />
             <div className="overflow-hidden rounded-2xl border border-border bg-card/60">
+              {!logs.length && (
+                <p className="p-6 text-center text-xs text-muted-foreground">
+                  Your completed workouts and recovery sessions will appear here.
+                </p>
+              )}
               {logs.map((log, index) => (
                 <article
                   key={log.id}
@@ -147,18 +194,19 @@ export function Profile({ logs }: { logs: ActivityLog[] }) {
               Weekly consistency
             </p>
             <ProgressRing
-              value={80}
+              value={consistency}
               size={154}
               stroke={7}
               className="mt-5"
-              label="80 percent weekly consistency"
+              label={`${consistency} percent weekly consistency`}
             >
               <div>
                 <div className="text-3xl font-semibold tracking-[-0.05em] tabular-nums">
-                  80<span className="text-lg text-muted-foreground">%</span>
+                  {consistency}
+                  <span className="text-lg text-muted-foreground">%</span>
                 </div>
                 <div className="mt-1 text-[9px] uppercase tracking-[0.14em] text-muted-foreground">
-                  4 of 5 workouts
+                  {weeklyCompleted} of {weeklyAssigned} workouts
                 </div>
               </div>
             </ProgressRing>
@@ -168,10 +216,13 @@ export function Profile({ logs }: { logs: ActivityLog[] }) {
             <div className="mt-5 w-full border-t border-border pt-4 text-left">
               <div className="flex justify-between text-[11px]">
                 <span className="text-muted-foreground">Current plan</span>
-                <span className="font-medium">Week 4 of 8</span>
+                <span className="font-medium">This week</span>
               </div>
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-secondary">
-                <div className="h-full w-1/2 rounded-full bg-primary" />
+                <div
+                  className="h-full rounded-full bg-primary"
+                  style={{ width: `${consistency}%` }}
+                />
               </div>
             </div>
           </section>
@@ -180,7 +231,8 @@ export function Profile({ logs }: { logs: ActivityLog[] }) {
             <Activity className="size-4 text-primary" />
             <h3 className="mt-3 text-sm font-semibold">Small wins. Real momentum.</h3>
             <p className="mt-2 text-xs leading-6 text-muted-foreground">
-              You’ve logged 2 recovery sessions this week. That’s your best recovery rhythm yet.
+              You’ve logged {logs.filter((l) => l.type === "recovery").length} recovery sessions in
+              your recent history. Small resets make a difference.
             </p>
           </section>
         </aside>
