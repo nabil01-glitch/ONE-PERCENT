@@ -1,4 +1,4 @@
-import { Activity, ArrowLeftRight } from "lucide-react";
+import { Activity } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function Brand({ compact = false }: { compact?: boolean }) {
@@ -14,23 +14,6 @@ export function Brand({ compact = false }: { compact?: boolean }) {
         </div>
       </div>
     </div>
-  );
-}
-
-export function ViewSwitch({ view, onSwitch }: { view: "client" | "coach"; onSwitch: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onSwitch}
-      className="group flex h-9 items-center gap-2 rounded-full border border-border bg-card/70 px-3.5 text-xs font-medium text-muted-foreground transition-all hover:border-primary/30 hover:text-foreground"
-      aria-label={view === "client" ? "Switch to Coach View" : "Switch to Client View"}
-    >
-      <ArrowLeftRight
-        className="size-3.5 transition-transform group-hover:rotate-180"
-        aria-hidden="true"
-      />
-      <span>{view === "client" ? "Coach view" : "Client view"}</span>
-    </button>
   );
 }
 

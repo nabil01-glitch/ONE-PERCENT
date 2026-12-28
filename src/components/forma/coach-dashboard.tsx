@@ -36,13 +36,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SectionHeading } from "@/components/forma/primitives";
-import {
-  createInvite,
-  saveExercise,
-  savePlan,
-  assignWorkout,
-  getCoachingData,
-} from "@/lib/coaching.functions";
+import { saveExercise, savePlan, assignWorkout, getCoachingData } from "@/lib/coaching.functions";
 import {
   adherence,
   calculateStreak,
@@ -53,6 +47,8 @@ import {
   type LibraryExercise,
 } from "@/lib/coaching";
 import { cn } from "@/lib/utils";
+import { addClient, resetClientAccessCode } from "@/lib/client-access.functions";
+import { coachingTracks, welcomeMessage, type ClientReady } from "@/lib/client-access";
 
 type Data = Awaited<ReturnType<typeof getCoachingData>>;
 type Props = {
@@ -115,13 +111,13 @@ export function CoachDashboard({ data, userId, name, clientIds, onPreview }: Pro
           <p className="mt-3 text-sm text-muted-foreground">
             {clients.length
               ? `${clients.length} linked clients. Here’s your live coaching overview.`
-              : "Invite your first client to start their next chapter."}
+              : "Add your first client to start their next chapter."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setInviteOpen(true)} className="h-12 rounded-xl">
             <Users className="size-4" />
-            Invite client
+            Add Client
           </Button>
           <Button onClick={() => setBuilderOpen(true)} className="h-12 rounded-xl font-bold">
             <Plus className="size-4" />
@@ -148,7 +144,7 @@ export function CoachDashboard({ data, userId, name, clientIds, onPreview }: Pro
           />
           {!clients.length && (
             <p className="py-8 text-center text-xs leading-6 text-muted-foreground">
-              Your real clients will appear here after accepting an invitation.
+              Your clients will appear here as soon as you add them.
               <br />
               No sample accounts are mixed into your workspace.
             </p>
@@ -179,6 +175,7 @@ export function CoachDashboard({ data, userId, name, clientIds, onPreview }: Pro
                     </div>
                     <div className="min-w-0">
                       <h3 className="truncate text-sm font-semibold">{client.full_name}</h3>
+                      <p className="mt-1 text-[10px] text-primary">{client.coaching_track}</p>
                       <p className="mt-1 text-[10px] text-muted-foreground">
                         {streak} day streak ·{" "}
                         {logs.length
@@ -272,7 +269,13 @@ export function CoachDashboard({ data, userId, name, clientIds, onPreview }: Pro
               Seven-day training, recovery and adaptation review.
             </DialogDescription>
           </DialogHeader>
-          {profileClient && <AIBriefWidget key={profileClient.id} clientId={profileClient.id} />}
+          {profileClient && (
+            <>
+              <p className="text-xs text-muted-foreground">{profileClient.coaching_track}</p>
+              <ClientAccessReset key={profileClient.id} clientId={profileClient.id} />
+              <AIBriefWidget key={profileClient.id} clientId={profileClient.id} />
+            </>
+          )}
         </DialogContent>
       </Dialog>
       <section className="mt-7">
@@ -413,35 +416,7 @@ export function CoachDashboard({ data, userId, name, clientIds, onPreview }: Pro
           ))}
         </div>
       </section>
-      {data.invites.length > 0 && (
-        <section className="mt-7">
-          <SectionHeading title="Client invitations" />
-          <div className="space-y-2">
-            {data.invites.map((i) => (
-              <div
-                key={i.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-xs"
-              >
-                <span>
-                  {i.email ?? "Shareable invite"} ·{" "}
-                  <span className="text-muted-foreground">
-                    {i.status === "pending" && new Date(i.expires_at) < new Date()
-                      ? "expired"
-                      : i.status}
-                  </span>
-                </span>
-                {i.status === "pending" && (
-                  <Button variant="outline" size="sm" onClick={() => copyInvite(i.token)}>
-                    <Copy className="size-3" />
-                    Copy invite link
-                  </Button>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-      <InviteDialog open={inviteOpen} onClose={() => setInviteOpen(false)} />
+      {inviteOpen && <AddClientDialog onClose={() => setInviteOpen(false)} />}
       {exercise !== undefined && (
         <ExerciseDialog
           exercise={exercise}
@@ -492,14 +467,6 @@ function initials(name: string) {
     .slice(0, 2)
     .toUpperCase();
 }
-async function copyInvite(token: string) {
-  try {
-    await navigator.clipboard.writeText(`${window.location.origin}/auth?invite=${token}`);
-    toast.success("Invite link copied");
-  } catch {
-    toast.error("Could not copy the link. Select and copy the invitation below.");
-  }
-}
 function useSave<T>(fn: T) {
   const qc = useQueryClient();
   return {
@@ -540,60 +507,6 @@ function ErrorText({ error }: { error: Error | null }) {
       {error.message}
     </p>
   ) : null;
-}
-function InviteDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [email, setEmail] = useState("");
-  const save = useServerFn(createInvite);
-  const { success } = useSave(save);
-  const m = useMutation({ mutationFn: save, onSuccess: success });
-  if (!open) return null;
-  return (
-    <Frame
-      title="Invite a client"
-      description="Create a private link. Optionally limit it to a client’s email. Invitations expire after 14 days."
-      onClose={onClose}
-    >
-      <form
-        className="mt-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          m.mutate({ data: { email } });
-        }}
-      >
-        <label htmlFor="invite-email" className="mb-2 block text-xs">
-          Client email (optional)
-        </label>
-        <Input
-          id="invite-email"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className={inputClass}
-        />
-        <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
-          Share the link yourself. Creating it does not send an email.
-        </p>
-        <ErrorText error={m.error} />
-        <Button type="submit" disabled={m.isPending} className="mt-5 h-11 w-full rounded-xl">
-          Create invitation
-        </Button>
-      </form>
-      {m.data && (
-        <div className="mt-4 space-y-3">
-          <Input
-            aria-label="Client invitation link"
-            readOnly
-            value={`${typeof window !== "undefined" ? window.location.origin : ""}/auth?invite=${m.data.token}`}
-            className="text-xs"
-          />
-          <Button variant="outline" onClick={() => copyInvite(m.data.token)} className="w-full">
-            <Copy className="size-4" />
-            Copy invite link
-          </Button>
-        </div>
-      )}
-    </Frame>
-  );
 }
 function ExerciseDialog({
   exercise,
@@ -990,7 +903,7 @@ function WorkoutBuilder({
         </div>
         {!clients.length && (
           <p className="text-xs text-muted-foreground">
-            Invite a client before assigning their workout.
+            Add a client before assigning their workout.
           </p>
         )}
         <ErrorText error={m.error} />
@@ -1060,5 +973,166 @@ function AssignDialog({
         </Button>
       </form>
     </Frame>
+  );
+}
+
+function ClientReadyCard({ client }: { client: ClientReady }) {
+  const loginUrl = `${window.location.origin}/`;
+  return (
+    <section className="mt-5 rounded-2xl border border-primary/25 bg-primary/5 p-5">
+      <p className="text-[10px] font-semibold uppercase tracking-widest text-primary">
+        Client Ready
+      </p>
+      <h3 className="mt-2 text-xl font-semibold">{client.fullName}</h3>
+      <dl className="mt-4 space-y-3 text-xs">
+        <div>
+          <dt className="text-muted-foreground">Email</dt>
+          <dd className="mt-1 break-all">{client.email}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Personal Access Code</dt>
+          <dd className="mt-1 select-all font-mono text-xl tracking-widest text-primary">
+            {client.accessCode}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">App login URL</dt>
+          <dd className="mt-1 select-all break-all">{loginUrl}</dd>
+        </div>
+      </dl>
+      <p className="mt-4 text-[11px] leading-5 text-muted-foreground">
+        Copy this now and share it privately. The code is only shown here; you can generate a new
+        one from their profile.
+      </p>
+      <Button
+        className="mt-4 w-full rounded-xl"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(welcomeMessage(client, loginUrl));
+            toast.success("Welcome message copied");
+          } catch {
+            toast.error("Copy unavailable. Select the email, access code and URL above.");
+          }
+        }}
+      >
+        <Copy className="size-4" />
+        Copy Welcome Message
+      </Button>
+    </section>
+  );
+}
+function AddClientDialog({ onClose }: { onClose: () => void }) {
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [track, setTrack] = useState<(typeof coachingTracks)[number]>("General Fitness");
+  const save = useServerFn(addClient);
+  const { success } = useSave(save);
+  const m = useMutation({ mutationFn: save, gcTime: 0, retry: false, onSuccess: success });
+  return (
+    <Frame
+      title="Add Client"
+      description="Create their private account and personal access code. No sign-up or email confirmation needed."
+      onClose={onClose}
+    >
+      {m.data ? (
+        <ClientReadyCard client={m.data} />
+      ) : (
+        <form
+          className="mt-5 space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            m.mutate({ data: { fullName, email, track } });
+          }}
+        >
+          <div>
+            <label htmlFor="new-client-name" className="mb-2 block text-xs">
+              Full Name
+            </label>
+            <Input
+              id="new-client-name"
+              required
+              maxLength={120}
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label htmlFor="new-client-email" className="mb-2 block text-xs">
+              Email
+            </label>
+            <Input
+              id="new-client-email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label htmlFor="new-client-track" className="mb-2 block text-xs">
+              Coaching Track
+            </label>
+            <Select value={track} onValueChange={(v) => setTrack(v as typeof track)}>
+              <SelectTrigger id="new-client-track" className={inputClass}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {coachingTracks.map((t) => (
+                  <SelectItem key={t} value={t}>
+                    {t}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <ErrorText error={m.error} />
+          <Button type="submit" disabled={m.isPending} className="h-12 w-full rounded-xl">
+            <Plus className="size-4" />
+            {m.isPending ? "Creating client…" : "Create Client"}
+          </Button>
+        </form>
+      )}
+    </Frame>
+  );
+}
+function ClientAccessReset({ clientId }: { clientId: string }) {
+  const [confirm, setConfirm] = useState(false);
+  const reset = useServerFn(resetClientAccessCode);
+  const m = useMutation({ mutationFn: reset, gcTime: 0, retry: false });
+  return (
+    <div className="my-4 border-y border-border py-4">
+      {!m.data && (
+        <>
+          <Button
+            variant="outline"
+            className="rounded-xl"
+            disabled={m.isPending}
+            onClick={() => setConfirm(true)}
+          >
+            Reset Access Code
+          </Button>
+          {confirm && (
+            <div className="mt-3">
+              <p className="text-xs leading-6 text-muted-foreground">
+                The old code will stop working for sign-in. Share the new code privately with this
+                client.
+              </p>
+              <div className="mt-3 flex gap-2">
+                <Button disabled={m.isPending} onClick={() => m.mutate({ data: { clientId } })}>
+                  {m.isPending ? "Resetting…" : "Confirm reset"}
+                </Button>
+                <Button variant="ghost" disabled={m.isPending} onClick={() => setConfirm(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      <ErrorText error={m.error} />
+      {m.data && <ClientReadyCard client={m.data} />}
+    </div>
   );
 }

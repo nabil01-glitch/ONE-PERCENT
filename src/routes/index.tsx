@@ -1,22 +1,18 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { PortalLogin } from "@/components/forma/portal-login";
 export const Route = createFileRoute("/")({
-  beforeLoad: () => {
-    throw redirect({ to: "/auth" });
-  },
   head: () => ({
     meta: [
-      { title: "ONE PERCENT — Personal Performance Coaching" },
-      {
-        name: "description",
-        content: "Personal training, guided recovery, and coaching that compounds.",
-      },
-      { property: "og:title", content: "ONE PERCENT — Personal Performance Coaching" },
+      { title: "ONE PERCENT — Your Coaching Portal" },
+      { name: "description", content: "Your private personal training and recovery portal." },
+      { property: "og:title", content: "ONE PERCENT — Your Coaching Portal" },
       {
         property: "og:description",
-        content: "Personal training, guided recovery, and coaching that compounds.",
+        content: "Your private personal training and recovery portal.",
       },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
+  component: () => <PortalLogin portal="client" />,
 });

@@ -35,5 +35,7 @@ use the editor.
 
 - Use Lovable Cloud Auth for accounts and protected `user_roles` for one-time Coach/Client roles; editable profiles never grant access.
 - Keep signed-in screens under `_authenticated/dashboard` and validate every private server function with `requireSupabaseAuth`; client preview never writes client logs.
-- Keep coaching data in Cloud tables with ownership and client-link RLS; use expiring invite acceptance to create coach/client links.
+- Keep coaching data in Cloud tables with ownership and client-link RLS; only Coach-verified server functions may provision Client accounts, roles and links through the service-only provisioning RPC. Public signup and self-service role assignment stay disabled.
 - Exclude platform-generated integration and migration files from lint because the platform owns their formatting.
+
+- Client access codes use Cloud Auth passwords, never a separate credential store; provisioning/reset server functions verify the caller’s Coach role and linked-client ownership before dynamically importing the admin client.

@@ -16,7 +16,6 @@ import { Input } from "@/components/ui/input";
 import {
   getWorkspace,
   getCoachingData,
-  setupAccount,
   saveSetLog,
   completeWorkout,
   completeRecovery,
@@ -90,100 +89,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 function Dashboard() {
   const { data: workspace } = useSuspenseQuery(workspaceOptions());
-  const { invite } = Route.useSearch();
-  return !workspace.role ? (
-    <AccountSetup name={workspace.profile.full_name} invite={invite} />
-  ) : (
-    <Workspace workspace={workspace} />
-  );
-}
-function AccountSetup({ name, invite }: { name: string; invite: string | undefined }) {
-  const [fullName, setFullName] = useState(name);
-  const [role, setRole] = useState<"coach" | "client">("client");
-  const [code, setCode] = useState(invite ?? "");
-  const save = useServerFn(setupAccount);
-  const qc = useQueryClient();
-  const m = useMutation({
-    mutationFn: save,
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["workspace"] });
-      void qc.invalidateQueries({ queryKey: ["coaching"] });
-    },
-  });
-  return (
-    <div className="mx-auto max-w-md px-4 py-10">
-      <Brand />
-      <section className="card-sheen mt-12 rounded-2xl border border-border p-6">
-        <p className="text-[10px] uppercase tracking-widest text-primary">Make it yours</p>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight">Your ONE PERCENT.</h1>
-        <p className="mt-3 text-xs leading-6 text-muted-foreground">
-          Choose your account role once. Coaches manage their own workspace; clients join through an
-          invitation.
-        </p>
-        <form
-          className="mt-6 space-y-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            m.mutate({ data: { role, fullName, inviteCode: code } });
-          }}
-        >
-          <div>
-            <label htmlFor="profile-name" className="mb-2 block text-xs">
-              Full name
-            </label>
-            <Input
-              id="profile-name"
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            {(["coach", "client"] as const).map((r) => (
-              <button
-                type="button"
-                key={r}
-                aria-pressed={role === r}
-                onClick={() => setRole(r)}
-                className={cn(
-                  "h-14 rounded-xl border text-sm font-semibold",
-                  role === r
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-background text-muted-foreground",
-                )}
-              >
-                {r === "coach" ? "Coach" : "Client"}
-              </button>
-            ))}
-          </div>
-          {role === "client" && (
-            <div>
-              <label htmlFor="invite-code" className="mb-2 block text-xs">
-                Coach invitation code (optional)
-              </label>
-              <Input
-                id="invite-code"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="Paste the code from your invitation"
-              />
-              <p className="mt-2 text-[10px] text-muted-foreground">
-                You can join a coach later if you don’t have a code yet.
-              </p>
-            </div>
-          )}
-          {m.error && (
-            <p role="alert" className="text-xs text-destructive">
-              {m.error.message}
-            </p>
-          )}
-          <Button disabled={m.isPending} type="submit" className="h-12 w-full rounded-xl">
-            Open my workspace
-          </Button>
-        </form>
-      </section>
-    </div>
-  );
+  return <Workspace workspace={workspace} />;
 }
 function Workspace({ workspace }: { workspace: Awaited<ReturnType<typeof getWorkspace>> }) {
   const search = Route.useSearch();
@@ -330,17 +236,6 @@ function Workspace({ workspace }: { workspace: Awaited<ReturnType<typeof getWork
     },
     onError: (e) => toast.error(e.message),
   });
-  const setup = useServerFn(setupAccount);
-  const joinMutation = useMutation({
-    mutationFn: setup,
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["workspace"] });
-      refresh();
-      toast.success("You joined your coach’s workspace");
-    },
-    onError: (e) => toast.error(e.message),
-  });
-  const [joinCode, setJoinCode] = useState(search.invite ?? "");
   useEffect(() => {
     const filter = isCoach ? `coach_id=eq.${workspace.userId}` : `client_id=eq.${workspace.userId}`;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -368,7 +263,7 @@ function Workspace({ workspace }: { workspace: Awaited<ReturnType<typeof getWork
     await qc.cancelQueries();
     qc.clear();
     await supabase.auth.signOut();
-    await navigate({ to: "/auth", replace: true });
+    await navigate({ to: isCoach ? "/coach-login" : "/", replace: true });
   }
   function changeTab(tab: string) {
     void navigate({ to: "/dashboard", search: (prev) => ({ ...prev, tab }) });
@@ -427,37 +322,6 @@ function Workspace({ workspace }: { workspace: Awaited<ReturnType<typeof getWork
           />
         ) : (
           <>
-            {!link && !isCoach && (
-              <section className="mx-auto mt-5 max-w-xl px-4">
-                <form
-                  className="rounded-2xl border border-border bg-card p-5"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    joinMutation.mutate({
-                      data: { role: "client", fullName: profile.full_name, inviteCode: joinCode },
-                    });
-                  }}
-                >
-                  <h2 className="text-sm font-semibold">Join your coach’s workspace</h2>
-                  <p className="mt-2 text-xs leading-6 text-muted-foreground">
-                    Ask your coach for an invitation link to receive workouts and save recovery
-                    sessions.
-                  </p>
-                  <label htmlFor="join-code" className="mb-2 mt-4 block text-xs">
-                    Invitation code
-                  </label>
-                  <Input
-                    id="join-code"
-                    required
-                    value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value)}
-                  />
-                  <Button type="submit" disabled={joinMutation.isPending} className="mt-3 w-full">
-                    Join coach
-                  </Button>
-                </form>
-              </section>
-            )}
             {activeTab === "today" && (
               <>
                 <div className="mx-auto mt-5 flex max-w-6xl flex-wrap items-center gap-3 px-4 sm:px-6 lg:px-8">

@@ -14,7 +14,8 @@ export const getWorkspace = createServerFn({ method: "GET" })
       db.from("client_coaches").select("*"),
     ]);
     if (profile.error) throw new Error(profile.error.message);
-    if (role.error) throw new Error(role.error.message);
+    if (role.error || !role.data)
+      throw new Error("Unauthorized: contact your coach for account access.");
     if (links.error) throw new Error(links.error.message);
     return {
       profile: profile.data,
@@ -23,31 +24,13 @@ export const getWorkspace = createServerFn({ method: "GET" })
       userId: context.userId,
     };
   });
-export const setupAccount = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator(
-    z.object({
-      role: z.enum(["coach", "client"]),
-      fullName: z.string().trim().min(1).max(120),
-      inviteCode: z.string().max(100).optional(),
-    }),
-  )
-  .handler(async ({ data, context }) => {
-    const result = await context.supabase.rpc("complete_account_setup", {
-      p_role: data.role,
-      p_full_name: data.fullName,
-      p_invite_code: data.inviteCode ?? "",
-    });
-    if (result.error) throw new Error(result.error.message);
-    return result.data;
-  });
 export const getCoachingData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ clientId: z.string().guid().optional() }))
   .handler(async ({ data, context }) => {
     const db = context.supabase;
     const role = await db.from("user_roles").select("role").eq("user_id", context.userId).single();
-    if (role.error) throw new Error("Complete account setup first.");
+    if (role.error) throw new Error("Unauthorized");
     const isCoach = role.data.role === "coach";
     const clientId = isCoach ? data.clientId : context.userId;
     if (isCoach && clientId) {
@@ -187,18 +170,6 @@ export const assignWorkout = createServerFn({ method: "POST" })
         client_id: data.clientId,
         assigned_date: data.date,
       })
-      .select()
-      .single();
-    if (result.error) throw new Error(result.error.message);
-    return result.data;
-  });
-export const createInvite = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ email: z.union([z.string().email(), z.literal("")]) }))
-  .handler(async ({ data, context }) => {
-    const result = await context.supabase
-      .from("client_invites")
-      .insert({ coach_id: context.userId, email: data.email || null })
       .select()
       .single();
     if (result.error) throw new Error(result.error.message);

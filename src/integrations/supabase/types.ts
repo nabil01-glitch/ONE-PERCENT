@@ -153,6 +153,7 @@ export type Database = {
       profiles: {
         Row: {
           avatar_url: string | null
+          coaching_track: string
           created_at: string
           full_name: string
           id: string
@@ -161,6 +162,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           avatar_url?: string | null
+          coaching_track?: string
           created_at?: string
           full_name?: string
           id: string
@@ -168,6 +170,7 @@ export type Database = {
         }
         Update: {
           avatar_url?: string | null
+          coaching_track?: string
           created_at?: string
           full_name?: string
           id?: string
@@ -609,6 +612,15 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      provision_coaching_client: {
+        Args: {
+          p_client_id: string
+          p_coach_id: string
+          p_full_name: string
+          p_track: string
+        }
+        Returns: undefined
       }
       save_client_adaptation: {
         Args: { p_assignment_id: string; p_notes: string }
