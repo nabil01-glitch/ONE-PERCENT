@@ -16,6 +16,25 @@ export function PortalLogin({ portal }: { portal: "client" | "coach" }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [recovering, setRecovering] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  async function requestReset(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (result.error) throw result.error;
+      setResetSent(true);
+    } catch {
+      setError("We couldn’t request a reset email. Please try again later.");
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -74,56 +93,88 @@ export function PortalLogin({ portal }: { portal: "client" | "coach" }) {
               {coach ? "Coach workspace" : "Your ONE PERCENT"}
             </p>
             <h1 className="mt-3 text-3xl font-semibold tracking-[-0.045em]">
-              {coach ? "Coach sign in." : "Welcome back."}
+              {coach ? (recovering ? "Reset your password." : "Coach sign in.") : "Welcome back."}
             </h1>
             <p className="mt-3 text-xs leading-6 text-muted-foreground">
               {coach
-                ? "Sign in to manage your private coaching workspace."
+                ? recovering
+                  ? "Enter your Coach email to request a secure password reset link."
+                  : "Sign in to manage your private coaching workspace."
                 : "Your personal performance journey continues here."}
             </p>
-            <form onSubmit={submit} className="mt-6 space-y-4">
-              <div>
-                <label htmlFor="portal-email" className="mb-2 block text-xs font-medium">
-                  Email
-                </label>
-                <Input
-                  id="portal-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="h-12 rounded-xl bg-background/50"
-                />
-              </div>
-              <div>
-                <label htmlFor="portal-password" className="mb-2 block text-xs font-medium">
-                  {coach ? "Password" : "Personal Access Code"}
-                </label>
-                <Input
-                  id="portal-password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="h-12 rounded-xl bg-background/50"
-                />
-              </div>
-              {error && (
-                <p role="alert" className="text-xs leading-5 text-destructive">
-                  {error}
-                </p>
-              )}
-              <Button type="submit" disabled={busy} className="h-12 w-full rounded-xl font-bold">
-                {busy ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <ArrowRight className="size-4" />
+            {resetSent ? (
+              <p role="status" className="mt-6 text-sm leading-6 text-primary">
+                If an account exists for that email, you’ll receive a password reset link. Check
+                your inbox and spam folder.
+              </p>
+            ) : (
+              <form onSubmit={recovering ? requestReset : submit} className="mt-6 space-y-4">
+                <div>
+                  <label htmlFor="portal-email" className="mb-2 block text-xs font-medium">
+                    Email
+                  </label>
+                  <Input
+                    id="portal-email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="h-12 rounded-xl bg-background/50"
+                  />
+                </div>
+                {!recovering && (
+                  <div>
+                    <label htmlFor="portal-password" className="mb-2 block text-xs font-medium">
+                      {coach ? "Password" : "Personal Access Code"}
+                    </label>
+                    <Input
+                      id="portal-password"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="h-12 rounded-xl bg-background/50"
+                    />
+                  </div>
                 )}
-                {coach ? "Sign in" : "Enter Coaching Portal"}
-              </Button>
-            </form>
+                {error && (
+                  <p role="alert" className="text-xs leading-5 text-destructive">
+                    {error}
+                  </p>
+                )}
+                <Button type="submit" disabled={busy} className="h-12 w-full rounded-xl font-bold">
+                  {busy ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <ArrowRight className="size-4" />
+                  )}
+                  {recovering
+                    ? busy
+                      ? "Sending…"
+                      : "Send reset email"
+                    : coach
+                      ? "Sign in"
+                      : "Enter Coaching Portal"}
+                </Button>
+              </form>
+            )}
+            {coach && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setRecovering(!recovering);
+                  setResetSent(false);
+                  setError("");
+                  setPassword("");
+                }}
+                className="mt-4 block w-full rounded-lg py-2 text-center text-xs text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                {recovering ? "Back to Coach sign in" : "Forgot password?"}
+              </button>
+            )}
             <p className="mt-5 text-center text-[11px] text-muted-foreground">
               {coach ? (
                 <Link to="/" className="underline-offset-4 hover:text-primary hover:underline">
