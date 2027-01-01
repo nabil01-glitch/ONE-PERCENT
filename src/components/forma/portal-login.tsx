@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -124,6 +124,20 @@ export function PortalLogin({ portal }: { portal: "client" | "coach" }) {
                 {coach ? "Sign in" : "Enter Coaching Portal"}
               </Button>
             </form>
+            <p className="mt-5 text-center text-[11px] text-muted-foreground">
+              {coach ? (
+                <Link to="/" className="underline-offset-4 hover:text-primary hover:underline">
+                  Not a coach? Enter the client portal
+                </Link>
+              ) : (
+                <Link
+                  to="/coach-login"
+                  className="underline-offset-4 hover:text-primary hover:underline"
+                >
+                  Coach? Sign in to your workspace
+                </Link>
+              )}
+            </p>
           </section>
         </div>
       </div>
