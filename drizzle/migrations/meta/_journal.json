@@ -36,6 +36,13 @@
       "when": 1798495718801,
       "tag": "0004_private_coach_managed_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798849206807,
+      "tag": "0005_coach_approved_week_proposals",
+      "breakpoints": true
     }
   ]
 }

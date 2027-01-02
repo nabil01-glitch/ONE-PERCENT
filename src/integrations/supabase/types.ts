@@ -315,6 +315,64 @@ export type Database = {
         }
         Relationships: []
       }
+      week_proposals: {
+        Row: {
+          client_id: string
+          coach_id: string
+          created_at: string
+          id: string
+          original_snapshot: NonNullable<Json>
+          plan: Json | null
+          request: NonNullable<Json>
+          review_note: string
+          reviewed_at: string | null
+          status: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          coach_id: string
+          created_at?: string
+          id?: string
+          original_snapshot: NonNullable<Json>
+          plan?: Json | null
+          request: NonNullable<Json>
+          review_note?: string
+          reviewed_at?: string | null
+          status?: string
+          week_start: string
+        }
+        Update: {
+          client_id?: string
+          coach_id?: string
+          created_at?: string
+          id?: string
+          original_snapshot?: NonNullable<Json>
+          plan?: Json | null
+          request?: NonNullable<Json>
+          review_note?: string
+          reviewed_at?: string | null
+          status?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "week_proposals_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "week_proposals_coach_id_fkey"
+            columns: ["coach_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workout_assignments: {
         Row: {
           adaptation_count: number
@@ -496,6 +554,7 @@ export type Database = {
       }
       workouts: {
         Row: {
+          cardio_minutes: number
           coach_id: string
           created_at: string
           description: string
@@ -506,6 +565,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          cardio_minutes?: number
           coach_id: string
           created_at?: string
           description?: string
@@ -515,6 +575,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          cardio_minutes?: number
           coach_id?: string
           created_at?: string
           description?: string
@@ -622,9 +683,22 @@ export type Database = {
         }
         Returns: undefined
       }
+      review_week_proposal: {
+        Args: {
+          p_approve: boolean
+          p_coach: string
+          p_id: string
+          p_note: string
+        }
+        Returns: undefined
+      }
       save_client_adaptation: {
         Args: { p_assignment_id: string; p_notes: string }
         Returns: string
+      }
+      week_snapshot: {
+        Args: { p_client: string; p_start: string }
+        Returns: Json
       }
     }
     Enums: {
