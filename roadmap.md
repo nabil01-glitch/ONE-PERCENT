@@ -4,3 +4,5 @@
 - Add coach-only client provisioning, welcome message and access-code reset.
 - Verify login, provisioning, reset and access protection.
 - Previous AI end-to-end verification remains open; not part of this authentication request.
+
+- Define coach-guided AI adaptation that preserves each client’s goal and accommodates travel or fewer weekly sessions; awaiting scope choice.
